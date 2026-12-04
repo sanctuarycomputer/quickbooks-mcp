@@ -51,6 +51,8 @@ let w: World;
 let current: WriteMode | undefined;
 /** Every receipt command this file's calls ran, read as each call answers: the fake's log is gone by the time an afterEach runs. */
 const ran: string[] = [];
+/** Every request the guard decided during a call that wasn't a GET: a dry run that tries to send shows here, though the guard refuses it. */
+const sent: string[] = [];
 /** The world, its books gaining the two query answers (`query:Purchase`, `query:Bill`, by the decoded statement's entity) and every query row's own fetch. */
 function checkWorld(opts: { switchOn?: boolean; ping?: unknown[] } = {}): World {
   w = world(rig, { pending: ['pending-none.json'], ping: (opts.ping ?? ['ping-ok.json']) as any }, { switchOn: opts.switchOn });
@@ -74,11 +76,17 @@ async function start(kit: Partial<WriteKit> = {}, tools?: (mode: WriteMode) => W
   const mode = writeMode({ wall: () => STAMP_NOW, ...kit });
   current = mode;
   const contexts = new Set<GuardContext>();
-  const noted = { ...mode, extraRules: { decide: (request: any, context: GuardContext) => (contexts.add(context), mode.extraRules.decide(request, context)) } };
+  const methods: string[] = [];
+  const noted = {
+    ...mode,
+    extraRules: { decide: (request: any, context: GuardContext) => (contexts.add(context), methods.push(String(request.method)), mode.extraRules.decide(request, context)) },
+  };
   const { client } = await rig.start({ env: w.env, mode: noted as WriteMode, tools: tools?.(mode) });
   const call = async (params: Json = {}) => {
+    methods.length = 0;
     const result = await client.callTool({ name: CHECK, arguments: { company: 'garden3d', params } });
     ran.push(...cmds());
+    sent.push(...methods.filter((m) => m.toUpperCase() !== 'GET'));
     return result;
   };
   return { client, mode, contexts, call };
@@ -90,12 +98,15 @@ const cmds = (): string[] => w.fake.requests().map((r: any) => r.cmd);
 const byIdFetches = (): string[] => rig.qbo().filter((q) => /^GET (purchase|bill)\//.test(q));
 
 afterEach(() => {
-  // A2.12: nothing reaches the write path.
-  expect(rig.posts()).toEqual([]);
-  expect(current?.registry.size ?? 0).toBe(0);
-  expect(ran.filter((c) => c === 'intent' || c === 'lookup')).toEqual([]);
-  ran.length = 0;
+  // A2.12: nothing reaches the write path. Taken and cleared first, so one failure names its own test only.
+  const asked = ran.splice(0).filter((c) => c === 'intent' || c === 'lookup');
+  const tried = sent.splice(0);
+  const registered = current?.registry.size ?? 0;
   current = undefined;
+  expect(rig.posts()).toEqual([]);
+  expect(tried).toEqual([]);
+  expect(registered).toBe(0);
+  expect(asked).toEqual([]);
 });
 
 describe('A2.1-A2.4: the subject', () => {
@@ -135,13 +146,15 @@ describe('A2.1-A2.4: the subject', () => {
     expect(byIdFetches()).toEqual(['GET bill/2001']);
   });
 
-  it('A2.3: no Purchase passes → the Bill query; 2002 (Stacks_) and 2003 (intercompany) skipped, 2001 taken', async () => {
+  it('A2.3: no Purchase passes → the Bill query; 2002 (Stacks_) and 2003 (intercompany) skipped, 2001 taken; the dry request on the bill URL', async () => {
     checkWorld();
     w.books['query:Purchase'] = nonePassing();
-    const { call } = await start();
+    const dry = jest.fn(decideDry);
+    const { call } = await start({ dry });
     expect(await call()).toEqual(expected('ok.json'));
     expect(statementsOf()).toEqual([PURCHASE_Q, BILL_Q]);
     expect(byIdFetches()).toEqual(['GET bill/2001']);
+    expect((dry.mock.calls[0] as unknown as [Json])[0].url).toBe(`https://quickbooks.api.intuit.com/v3/company/${REALM}/bill?operation=update&minorversion=75`);
   });
 
   it('A2.4: none in either → ok-no-expense.json; no by-id fetch, no dry decision asked; no rows at all reads the same', async () => {
@@ -153,6 +166,16 @@ describe('A2.1-A2.4: the subject', () => {
     expect(await call()).toEqual(expected('ok-no-expense.json'));
     expect(byIdFetches()).toEqual([]);
     expect(dry).not.toHaveBeenCalled();
+  });
+
+  it('a close date of 9999-12-31 is a date: every row is closed → ok-no-expense.json, not write:closed unreadable', async () => {
+    checkWorld();
+    const prefs = fixture('preferences/book-close-date.json');
+    prefs.Preferences.AccountingInfoPrefs.BookCloseDate = '9999-12-31';
+    w.books.preferences = prefs;
+    const { call } = await start();
+    expect(await call()).toEqual(expected('ok-no-expense.json'));
+    expect(statementsOf()).toEqual([PURCHASE_Q, BILL_Q]);
   });
 
   it('A2.4: absent entity keys are no rows', async () => {
@@ -235,12 +258,24 @@ describe('A2.5: the dry decision', () => {
     expect(await call()).toEqual(expected('fork-error.json'));
   });
 
-  it('no context kept (the getter answers undefined) → fork-error.json, the seam not asked', async () => {
+  it('a dry seam answering allow (291’s own decision, not a capability) → fork-error.json', async () => {
     checkWorld();
+    const { call } = await start({ dry: (() => ({ answer: 'allow' })) as any });
+    expect(await call()).toEqual(expected('fork-error.json'));
+  });
+
+  it.each([true, false])('no context kept (the getter answers undefined), switch present %s → fork-error.json (row 10 above 12), the seam not asked', async (switchOn) => {
+    checkWorld({ switchOn });
     const dry = jest.fn(decideDry);
     const { call } = await start({ dry }, (mode) => mode.tools.map((t) => (t.name === CHECK ? writeCheckTool({ sw: mode.sw, kit: mode.kit, guard: () => undefined }) : t)));
     expect(await call()).toEqual(expected('fork-error.json'));
     expect(dry).not.toHaveBeenCalled();
+  });
+
+  it('no context kept with ping failing → receipt-failed.json (row 2 above 10)', async () => {
+    checkWorld({ ping: [{ answer: { ok: false, reason: 'failed', cause: 'ledger' } }] });
+    const { call } = await start({}, (mode) => mode.tools.map((t) => (t.name === CHECK ? writeCheckTool({ sw: mode.sw, kit: mode.kit, guard: () => undefined }) : t)));
+    expect(await call()).toEqual(expected('receipt-failed.json'));
   });
 });
 
@@ -258,6 +293,16 @@ const FRESH: Record<string, { file?: string; result?: Json; make: (w: World) => 
       x.books['purchase/1001'] = f;
     },
   },
+  'stacks-bill': {
+    file: 'stacks-bill.json',
+    make: (x) => {
+      x.books['query:Purchase'] = nonePassing();
+      x.books['query:Bill'] = bills('bill-2001');
+      const fresh = fixture('fetched/bill-2001.json');
+      fresh.Bill.DocNumber = 'Stacks_0009';
+      x.books['bill/2001'] = fresh;
+    },
+  },
   closed: {
     result: BEFORE_SEND,
     make: (x) => {
@@ -271,7 +316,7 @@ const FRESH: Record<string, { file?: string; result?: Json; make: (w: World) => 
   diff: { file: 'diff.json', make: () => ({ buildBody: ((t: any, c: any) => ({ ...buildBody(t, c), TotalAmt: 1 })) as any }) },
   dry: { file: 'fork-error.json', make: () => ({ dry: (() => ({ answer: 'refuse', rule: 'write-update' })) as any }) },
 };
-const ROW: Record<string, number> = { 'not-found': 5, type: 6, 'line ids': 6, 'line shared': 6, 'line subject': 6, closed: 6, account: 7, class: 8, diff: 9, dry: 10 };
+const ROW: Record<string, number> = { 'not-found': 5, type: 6, 'line ids': 6, 'line shared': 6, 'line subject': 6, 'stacks-bill': 6, closed: 6, account: 7, class: 8, diff: 9, dry: 10 };
 const answerOf = (name: string): Json => FRESH[name].result ?? expected(FRESH[name].file!);
 
 describe('A2.6: each fresh-copy rule, the subject passing at query time', () => {
@@ -280,17 +325,6 @@ describe('A2.6: each fresh-copy rule, the subject passing at query time', () => 
     const kit = FRESH[name].make(w) ?? {};
     const { call } = await start(kit);
     expect(await call()).toEqual(answerOf(name));
-  });
-
-  it('a Stacks_ bill on its fresh fetch → stacks-bill.json', async () => {
-    checkWorld();
-    w.books['query:Purchase'] = nonePassing();
-    w.books['query:Bill'] = bills('bill-2001');
-    const fresh = fixture('fetched/bill-2001.json');
-    fresh.Bill.DocNumber = 'Stacks_0009';
-    w.books['bill/2001'] = fresh;
-    const { call } = await start();
-    expect(await call()).toEqual(expected('stacks-bill.json'));
   });
 
   it('a fresh fetch failing otherwise than Fault 610 is row 1 (http-500), nothing after it', async () => {
@@ -329,6 +363,11 @@ describe('A2.8: the sweep stamp', () => {
     ['malformed.json', "The job guard's stamp isn't in its shape."],
     ['v2.json', "The job guard's stamp is of another version."],
     ['future.json', "The job guard's stamp is dated in the future."],
+    ['future-60001ms.json', "The job guard's stamp is dated in the future."],
+    ['bad-at.json', "The job guard's stamp isn't in its shape."],
+    ['bad-at-no-millis.json', "The job guard's stamp isn't in its shape."],
+    ['negative-jobs.json', "The job guard's stamp isn't in its shape."],
+    ['reason-with-clean.json', "The job guard's stamp isn't in its shape."],
   ];
   it.each(STAMP_CASES.flatMap(([f, t]) => [[f, t, true], [f, t, false]] as Array<[string, string, boolean]>))('%s, switch present %s → write:sweep', async (file, free, switchOn) => {
     checkWorld({ switchOn });
@@ -413,7 +452,8 @@ describe('A2.10: the precedence, pair by pair (the higher row answers)', () => {
   it.each(Object.keys(FRESH))('2 with %s', (name) => pair(() => FRESH[name].make(w) ?? {}, ROW_ANSWER['2'], { ping: PING_FAIL }));
   it.each(Object.keys(FRESH))('3 with %s', (name) => pair(() => ({ ...(FRESH[name].make(w) ?? {}), ...(ROWS['3'](w) ?? {}) }), ROW_ANSWER['3']));
   it('rows 5-10 are numbered as the table numbers them', () => {
-    expect(Object.values(ROW)).toEqual([5, 6, 6, 6, 6, 6, 7, 8, 9, 10]);
+    expect(Object.keys(ROW)).toEqual(Object.keys(FRESH));
+    expect(Object.values(ROW)).toEqual([5, 6, 6, 6, 6, 6, 6, 7, 8, 9, 10]);
   });
 });
 

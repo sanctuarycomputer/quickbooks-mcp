@@ -128,8 +128,9 @@ async function check(tools: CheckTools, company: string, runtime: WriteRuntime):
       // Step 2.
       const prefs = prop((await readBody(fetchPreferences)).Preferences, "AccountingInfoPrefs");
       if (!isRecord(prefs)) throw new RowOne(forkReason(FORK_ERROR));
-      // A close date present and not a date: ruleClosed's `unreadable`, which no date of a transaction can change.
-      if (ruleClosed({ TxnDate: "9999-12-31" } as Transaction, prefs) !== null) fail(4, refusal("write:closed", "unreadable"));
+      // A close date present and not a date: ruleClosed's `unreadable`, which no date of a transaction can change (any other answer for
+      // this made-up date, `before-send` on a close date of 9999-12-31, is the rows' business).
+      if (ruleClosed({ TxnDate: "9999-12-31" } as Transaction, prefs)?.detail.case === "unreadable") fail(4, refusal("write:closed", "unreadable"));
       else {
         // Steps 3 and 4.
         subject = await chooseSubject(prefs);
