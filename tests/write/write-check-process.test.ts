@@ -1,4 +1,4 @@
-// Sanctuary Computer (quickbooks-mcp-298): `qbo_write_check`'s settling, each run in a fresh write server process (spec D9, A1.1-A1.7):
+// Sanctuary Computer (quickbooks-mcp-298): `qbo_write_check`'s settling, each run in a fresh write server process (spec D9, A1.1-A1.7 and A1.2b):
 // dist/index.js spawned under the stub-books preload, the ledger-backed fake receipt command run from it, the ledger file the only state
 // between runs, the server's own wall clock real, and every `at` and the sweep stamp written from the test's clock.
 import { afterEach, beforeAll, describe, expect, it, jest } from '@jest/globals';
@@ -114,6 +114,40 @@ describe('A1.1-A1.7: settling, each run in a fresh process from the ledger alone
     expect(newLines(fake, before).filter((l) => l.kind === 'outcome').map((l) => [l.key, l.result])).toEqual([[keyOf('1001', '3', 1), 'failed']]);
     // The subject's own fetch only.
     expect(transactionGets(r, '1001')).toBe(1);
+  });
+
+  it('A1.2b: two due attempts on one SyncToken: the outcome requests in order (…:1 sent, then …:2 failed), one refetch before the subject’s fetch', async () => {
+    const w = disk();
+    const lines = [...attempt('1001', '3', 1, 20 * MIN, { ago: 19 * MIN, result: 'unknown' }), ...attempt('1001', '3', 2, 15 * MIN, { ago: 14 * MIN, result: 'unknown' })];
+    const fake = ledgerFake(lines, { now: iso(0) });
+    const b = books();
+    b.qbo['purchase/1001'] = fixture('fetched/purchase-1001-after.json');
+    const r = await run(fake, b, w);
+    expect(r.result).toEqual(okWith([
+      { receipt: keyOf('1001', '3', 1), outcome: 'sent', notes: [] },
+      { receipt: keyOf('1001', '3', 2), outcome: 'failed', notes: [] },
+    ]));
+    expect(fake.requests().filter((q: any) => q.cmd === 'outcome').map((q: any) => [q.key, q.result])).toEqual([
+      [keyOf('1001', '3', 1), 'sent'],
+      [keyOf('1001', '3', 2), 'failed'],
+    ]);
+    expect(transactionGets(r, '1001')).toBe(2);
+  });
+
+  it('A1.2b: the older settling unsettled leaves the newer refetched and settled by itself (two refetches, both unsettled)', async () => {
+    const w = disk();
+    const lines = [...attempt('1001', '3', 1, 20 * MIN, { ago: 19 * MIN, result: 'unknown' }), ...attempt('1001', '3', 2, 15 * MIN, { ago: 14 * MIN, result: 'unknown' })];
+    const fake = ledgerFake(lines, { now: iso(0) });
+    const b = books();
+    const moved = fixture('fetched/purchase-1001.json');
+    moved.Purchase.SyncToken = '4';
+    b.qbo['purchase/1001'] = moved;
+    const r = await run(fake, b, w);
+    expect(r.result).toEqual(okWith([
+      { receipt: keyOf('1001', '3', 1), outcome: 'unsettled', notes: [] },
+      { receipt: keyOf('1001', '3', 2), outcome: 'unsettled', notes: [] },
+    ]));
+    expect(transactionGets(r, '1001')).toBe(3);
   });
 
   it('A1.3: one unsettled: the refetch at SyncToken 4 with line 1 still on account 77', async () => {

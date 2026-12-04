@@ -1,8 +1,8 @@
 // Sanctuary Computer (quickbooks-mcp-298): the spawned rig itself (spec D9, plan Task 2's smoke): a fresh write server process under the
 // no-network and stub-books preloads lists the five tools, and answers a whole categorize call (the Stacks token GET, the QuickBooks GETs
 // and the POST through the preload under the real guard and backstop, and 294's scripted receipt command run from the spawned server) with
-// qbo_categorize_purchase/sent.json's result; nothing reaches a socket. The write check runs there too, asking the ledger fake `ping`
-// (an empty ledger): `ok` with the switch present, `write:disabled` with it absent.
+// qbo_categorize_purchase/sent.json's result; nothing reaches a socket. The write check runs there too, asking the ledger fake `pending`
+// and `ping` (an empty ledger): `ok` with the switch present, `write:disabled` with it absent.
 import { afterEach, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { spawnSync } from 'child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
@@ -112,7 +112,7 @@ describe('the spawned write server (D9)', () => {
       'GET class/12',
     ]);
     expect(r.calls.some((c) => c.method === 'POST')).toBe(false);
-    expect(fake.requests()).toEqual([{ cmd: 'ping' }]);
+    expect(fake.requests()).toEqual([{ cmd: 'pending', company: 'garden3d' }, { cmd: 'ping' }]);
     expect(r.stdout).not.toContain('network-reached');
   });
 
