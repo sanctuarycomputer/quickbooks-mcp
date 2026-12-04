@@ -437,6 +437,8 @@ describe('pendingOk: exactly { ok: true, intents }, each entry a valid lookup of
     ['the runner’s command failure', { ok: false, reason: 'failed', cause: 'command' }],
     ['an entry that is no object', { ok: true, intents: [null] }],
     ['an entry with an extra key', withEntry((e) => (e.extra = 1))],
+    // A sixth key `ok: true` passes lookupOk's own key check; only the entry's five-key check refuses it (task-1-1 TA1).
+    ['an entry with a sixth key ok', withEntry((e) => (e.ok = true))],
     ['an entry with no key', withEntry((e) => delete e.key)],
     ['an entry whose key isn’t its intent’s', withEntry((e) => (e.key = e.key.replace(':1001:', ':1002:')))],
     ['an entry of another company', withEntry((e) => {

@@ -1,5 +1,6 @@
 // Sanctuary Computer (quickbooks-mcp-294): the write kit, every write seam's one route (plan note m-20261127-041616786): each default is the
-// right thing (298 adds `dry`, decideDry by default) (each clock follows only its own source), each given dep replaces only itself, and writeMode's registry runs on its mono.
+// right thing (each clock follows only its own source), each given dep replaces only itself, and writeMode's registry runs on its mono.
+// Changed by Sanctuary Computer (quickbooks-mcp-298): the kit's sixth seam, `dry` (decideDry by default), in the key list and the seam walk.
 import { describe, expect, it, jest } from '@jest/globals';
 import fs from 'fs/promises';
 import { sha256Hex } from '../../src/write/canonical.js';

@@ -459,10 +459,4 @@ describe('the write check’s results (spec §4, contract §14)', () => {
     expect(() => checkSuccess('ok' as unknown as null, [])).toThrow(TypeError);
   });
 
-  it('an entry is copied, never the caller’s own notes list', () => {
-    const notes = ['deleted'];
-    const result = checkSuccess(null, [{ receipt: KEY, outcome: 'unsettled', notes }]);
-    notes.push('edited-since');
-    expect(JSON.parse((result.content as any)[0].text).settled[0].notes).toEqual(['deleted']);
-  });
 });

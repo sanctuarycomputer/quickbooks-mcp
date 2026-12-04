@@ -1,7 +1,7 @@
 // Sanctuary Computer (quickbooks-mcp-294): spec A2.10 at the reader, contract §19 Sweep reader, row by row, from 292's sweep-stamp/ files
 // (copied whole, tests/fakes/manifest.json) and stamps derived from clean.json, at wall 2026-11-18T15:00:00.000Z.
 import { afterAll, describe, expect, it, jest } from '@jest/globals';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
@@ -175,8 +175,12 @@ describe('sweepRow: the first failing row, in the Sweep reader’s order (D6)', 
     expect(await sweepRow(derived({ clean: false, reason: 'x', at: '2026-11-18T16:00:00.000Z' }), wall)).toBe('future');
     expect(await sweepRow(derived({ clean: false, reason: 'x', at: '2026-11-18T14:00:00.000Z' }), wall)).toBe('unclean');
   });
+  it('shape before version: a stamp off its shape and of another version is shape (task-1-1 TA2)', async () => {
+    expect(await sweepRow(derived({ v: 2, clean: 'yes' }), wall)).toBe('shape');
+    expect(await sweepRow(derived({ v: 2 }, ['jobs']), wall)).toBe('shape');
+  });
   it('readSweep is sweepRow’s pass, for every fixture', async () => {
-    for (const name of ['clean.json', 'stale.json', 'unclean.json', 'v2.json', 'future.json', 'malformed.json'])
+    for (const name of readdirSync(STAMPS).filter((n) => n.endsWith('.json')))
       expect([name, await readSweep(fixture(name), wall)]).toEqual([name, (await sweepRow(fixture(name), wall)) === 'pass']);
   });
 });
