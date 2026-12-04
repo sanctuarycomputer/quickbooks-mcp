@@ -3,8 +3,10 @@
 // GETs are answered from the books file QBO_TEST_BOOKS names, by the path under the realm (`purchase/1001`, `preferences`,
 // `companyinfo/<realm>`) or, for a query, `query:<entity>` from its decoded statement; a POST from its `post` entry. An entry is a body
 // (200), `{ "answer": { status, headers?, body? } }`, or a list of these taken in turn (the last kept). Anything not in the books is
-// 404 with get-missing.json's body. The Stacks token GET is answered from stacks-token/200-<key>.json, its expires_at an hour from now in
-// whole seconds, unless the books' `stacks` entry answers it. Each call is appended as one JSON line to QBO_TEST_CALLS.
+// 404 with get-missing.json's body; a POST with no `post` entry answers 500, so no unscripted send can pass for a sent one. The Stacks token
+// GET (STACKS_QBO_URL's host, /api/qbo/access_token) is answered from stacks-token/200-<key>.json, its expires_at an hour from now in whole
+// seconds, unless the books' `stacks` entry answers it. Any other host fails the request, as an unreachable one would. Each call is appended
+// as one JSON line to QBO_TEST_CALLS.
 import { appendFileSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -47,9 +49,13 @@ function stacksToken(path) {
   return { status: file.status, headers: file.headers, body: JSON.stringify({ ...file.body, expires_at: expires }) };
 }
 
+const STACKS_HOST = new URL(process.env.STACKS_QBO_URL).hostname;
+
+/** The call's answer, or null for a host the books don't stand for. */
 function answer(call) {
-  if (call.hostname !== QBO_HOST) return stacksToken(call.path ?? '');
-  if (call.method === 'POST') return books.post === undefined ? { status: 200, headers: {}, body: '{}' } : answerOf('post', books.post);
+  if (call.hostname === STACKS_HOST && (call.path ?? '').startsWith('/api/qbo/access_token?')) return stacksToken(call.path);
+  if (call.hostname !== QBO_HOST) return null;
+  if (call.method === 'POST') return books.post === undefined ? { status: 500, headers: {}, body: '{}' } : answerOf('post', books.post);
   const url = new URL(call.path ?? '', `https://${QBO_HOST}`);
   const rest = /^\/v3\/company\/[0-9]+\/(.*)$/.exec(url.pathname)?.[1] ?? '';
   const key = rest === 'query' ? `query:${/\bfrom\s+([A-Za-z]+)/i.exec(url.searchParams.get('query') ?? '')?.[1] ?? ''}` : rest;
@@ -82,7 +88,8 @@ class FakeRequest extends EventEmitter {
     Promise.resolve().then(() => {
       if (this.destroyed) return;
       const a = answer(this.call);
-      appendFileSync(callsFile, JSON.stringify({ method: this.call.method, hostname: this.call.hostname, path: this.call.path, body: this.call.body, status: a.status }) + '\n');
+      appendFileSync(callsFile, JSON.stringify({ method: this.call.method, hostname: this.call.hostname, path: this.call.path, body: this.call.body, status: a?.status ?? null }) + '\n');
+      if (a === null) return this.emit('error', Object.assign(new Error(`stub-books: no stand-in for ${this.call.hostname}`), { code: 'ECONNREFUSED' }));
       const res = new PassThrough();
       const headers = { 'content-type': 'application/json' };
       for (const [k, v] of Object.entries(a.headers ?? {})) headers[k.toLowerCase()] = v;

@@ -23,13 +23,16 @@ export type ProcessRun = {
   stderr: string;
   code: number | null;
   killed: boolean;
+  /** `answer` (the result came), `limit`, or `killWhen` (SIGKILL); undefined when the server exited by itself. */
+  killedBy?: 'answer' | 'limit' | 'killWhen';
 };
 
 const rpc = (id: number, method: string, params: object) => JSON.stringify({ jsonrpc: '2.0', id, method, params });
 
 /**
  * Runs one call: `env` over the start keys and write mode (an undefined key left out), the books written to a temp file. `limitMs` ends
- * the run when no answer comes; `onStart` gets the child's pid as it starts.
+ * the run when no answer comes. `killWhen`, asked every 50 ms while the server runs, kills it with SIGKILL once it answers true, as a
+ * server stopped mid-call would be (`killedBy` says which kill ended it).
  */
 export async function runInProcess(opts: {
   env: Record<string, string | undefined>;
@@ -38,6 +41,7 @@ export async function runInProcess(opts: {
   args: object;
   list?: boolean;
   limitMs?: number;
+  killWhen?: () => boolean;
 }): Promise<ProcessRun> {
   const dir = mkdtempSync(path.join(tmpdir(), 'qbo-check-process-'));
   try {
@@ -63,17 +67,19 @@ export async function runInProcess(opts: {
     ];
     const run = await new Promise<Omit<ProcessRun, 'calls' | 'result' | 'tools'>>((resolve, reject) => {
       const child = spawn(process.execPath, [...PRELOADS, ENTRY], { cwd: ROOT, env: all as NodeJS.ProcessEnv, stdio: ['pipe', 'pipe', 'pipe'] });
-      const r = { stdout: '', stderr: '', code: null as number | null, killed: false };
-      const kill = () => {
+      const r = { stdout: '', stderr: '', code: null as number | null, killed: false, killedBy: undefined as ProcessRun['killedBy'] };
+      const kill = (by: NonNullable<ProcessRun['killedBy']>) => {
         if (!r.killed && child.exitCode === null) {
           r.killed = true;
-          child.kill();
+          r.killedBy = by;
+          child.kill(by === 'killWhen' ? 'SIGKILL' : 'SIGTERM');
         }
       };
-      const timer = setTimeout(kill, opts.limitMs ?? 45000);
+      const timer = setTimeout(() => kill('limit'), opts.limitMs ?? 45000);
+      const poll = opts.killWhen === undefined ? undefined : setInterval(() => opts.killWhen!() && kill('killWhen'), 50);
       child.stdout.on('data', (d) => {
         r.stdout += d;
-        if (lines(r.stdout).some((l) => l.includes('"id":3'))) kill();
+        if (lines(r.stdout).some((l) => l.includes('"id":3'))) kill('answer');
       });
       child.stderr.on('data', (d) => (r.stderr += d));
       child.stdin.on('error', () => {});
@@ -81,6 +87,7 @@ export async function runInProcess(opts: {
       child.on('error', reject);
       child.on('close', (code) => {
         clearTimeout(timer);
+        if (poll !== undefined) clearInterval(poll);
         resolve({ ...r, code });
       });
     });

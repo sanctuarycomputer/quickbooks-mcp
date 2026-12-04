@@ -1,8 +1,9 @@
 // Sanctuary Computer (quickbooks-mcp-298): a ledger-backed fake QBO_WRITE_RECEIPT_CMD for the write check's settle tests (spec D9, A1.13).
 // Run as `node receipt-ledger.mjs <script.json>`. It reads the ledger at QBO_WRITE_LEDGER (missing: empty) as the real command does,
 // and answers from it: `pending` by the real reading rules, `outcome` by appending its line at the next `m` (and the notion line, answering
-// `{ ok: true, notion: true }`), `ping` `{ ok: true }`. A request off the real shape check answers `bad-request`; a malformed ledger
-// `{ ok: false, reason: "failed", cause: "ledger" }`; an outcome for a key with no intent `not-found`, as the real command's do.
+// `{ ok: true, notion: true }`), `ping` `{ ok: true }`. A request off the real shape check, an outcome for a key with no intent, and an
+// outcome line invalid at its `m` answer `bad-request`, and a malformed ledger `{ ok: false, reason: "failed", cause: "ledger" }`, as the
+// real command's do (its CAUSES table). `intent` and `lookup`, which the write check never sends, answer `failed` with cause `ledger`.
 // The script: `{ log, now, answers?: { <cmd>: [step…] }, hold?: { outcome: N, marker } }`. A step `{ "answer": … }` answers that run of its
 // cmd with the value given (any command may be made not ok); `null` or a missing step runs the rule. `hold` marks the Nth `outcome`: it
 // appends that line, writes `{ "pid" }` to `marker` (by a temporary name, then renamed), and never answers, exiting alone after 15 s.
@@ -335,11 +336,12 @@ async function main() {
   if (ledger === null) return answer(failed("ledger"));
   if (request.cmd === "ping") return answer({ ok: true });
   if (request.cmd === "pending") return answer({ ok: true, intents: pendingOf(ledger, request.company) });
-  if (request.cmd !== "outcome") return answer(failed("unsupported"));
-  if (!intentsOf(ledger).some((l) => l.key === request.key)) return answer({ ok: false, reason: "not-found", cause: "not-found" });
+  if (request.cmd !== "outcome") return answer(failed("ledger"));
+  const badRequest = { ok: false, reason: "bad-request", cause: "bad-request" };
+  if (!intentsOf(ledger).some((l) => l.key === request.key)) return answer(badRequest);
   const m = 1 + ledger.filter((l) => l.kind === "outcome" && l.key === request.key).reduce((a, l) => Math.max(a, l.m), 0);
   const line = outcomeLine(request, m, script.now);
-  if (!lineValid(line)) return answer(failed("ledger"));
+  if (!lineValid(line)) return answer(badRequest);
   appendFileSync(LEDGER, `${JSON.stringify(line)}\n`);
   if (script.hold?.outcome === run) {
     writeFileSync(`${script.hold.marker}.tmp`, JSON.stringify({ pid: process.pid }));

@@ -67,17 +67,43 @@ describe('outcome, ping, scripted steps and refusals', () => {
     // Settled now: pending no longer lists it.
     expect(ask(fake, { cmd: 'pending', company: 'garden3d' })).toEqual({ ok: true, intents: [] });
   });
-  it('an outcome for a key with no intent is not-found, an outcome off its shape bad-request; neither appends', () => {
+  it.each(['outcome-unknown-key.json', 'outcome-id-mismatch-m2.json'])('%s: the fake on its ledger answers exactly its answer and appends nothing', (name) => {
+    const v = vector(name);
+    const fake = ledgerFake(v.ledger, { now: v.now });
+    expect(JSON.stringify(ask(fake, v.request))).toBe(JSON.stringify(v.answer));
+    expect(v.answer).toEqual({ ok: false, reason: 'bad-request', cause: 'bad-request' });
+    expect(fake.lines()).toHaveLength(v.ledger.length);
+  });
+  it('an outcome off its shape is bad-request and appends nothing; intent and lookup, never sent by the check, answer failed', () => {
     const fake = ledgerFake(unknown().ledger);
-    expect(ask(fake, outcome({ key: KEY.replace(':1001:', ':1009:') }))).toEqual({ ok: false, reason: 'not-found', cause: 'not-found' });
     expect(ask(fake, outcome({ result: 'maybe' }))).toEqual({ ok: false, reason: 'bad-request', cause: 'bad-request' });
+    expect(ask(fake, { cmd: 'lookup', key: KEY })).toEqual({ ok: false, reason: 'failed', cause: 'ledger' });
     expect(fake.lines()).toHaveLength(unknown().ledger.length);
+  });
+  it.each([
+    ['a last line without its LF, however valid', (text: string) => text.slice(0, -1)],
+    ['a line valid JSON but not a ledger line', (text: string) => `${text}{"v":"1.1","kind":"outcome"}\n`],
+    ['a second intent with one key', (text: string) => `${text}${text.split('\n')[0]}\n`],
+  ])('the real readLedger refuses %s: pending and ping answer the ledger failure', (_label, edit) => {
+    const text = unknown().ledger.map((l: unknown) => `${JSON.stringify(l)}\n`).join('');
+    const fake = ledgerFake(edit(text));
+    expect(ask(fake, { cmd: 'pending', company: 'garden3d' })).toEqual({ ok: false, reason: 'failed', cause: 'ledger' });
+    expect(ask(fake, { cmd: 'ping' })).toEqual({ ok: false, reason: 'failed', cause: 'ledger' });
+    // The same text, as written, reads.
+    expect((ask(ledgerFake(text), { cmd: 'pending', company: 'garden3d' }) as any).ok).toBe(true);
   });
   it('ping answers ok on a readable ledger, not ok on a malformed one', () => {
     expect(ask(ledgerFake(), { cmd: 'ping' })).toEqual({ ok: true });
     expect(ask(ledgerFake('{not json\n'), { cmd: 'ping' })).toEqual({ ok: false, reason: 'failed', cause: 'ledger' });
   });
-  it('a scripted step answers its run, null runs the rule; refused runs use no step', () => {
+  it('a refused run uses no step: a pending with no company is refused, the next pending takes step 1', () => {
+    const given = { ok: true, intents: [] as unknown[], marker: 1 };
+    const fake = ledgerFake([], { answers: { pending: [{ answer: given }] } });
+    expect(ask(fake, { cmd: 'pending' })).toEqual({ ok: false, reason: 'bad-request', cause: 'bad-request' });
+    expect(ask(fake, { cmd: 'pending', company: 'garden3d' })).toEqual(given);
+    expect(ask(fake, { cmd: 'pending', company: 'garden3d' })).toEqual({ ok: true, intents: [] });
+  });
+  it('a scripted step answers its run, null runs the rule', () => {
     const failed = { ok: false, reason: 'failed', cause: 'notion' };
     const fake = ledgerFake([], { answers: { ping: [null, { answer: failed }], pending: [{ answer: { ok: false, reason: 'failed', cause: 'ledger' } }] } });
     expect(ask(fake, { cmd: 'ping', extra: 1 })).toEqual({ ok: true });
@@ -103,5 +129,19 @@ describe('outcome, ping, scripted steps and refusals', () => {
     child.kill();
     await closed;
     expect(out).toBe('');
+  });
+
+  it('a held run left alone exits by itself after 15 s, still answering nothing', async () => {
+    const fake = ledgerFake(unknown().ledger, { holdOutcome: 1 });
+    const child = spawn(fake.argv[0], fake.argv.slice(1), { env: { ...process.env, ...fake.env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout.on('data', (d) => (out += d));
+    const started = Date.now();
+    const code = await new Promise((r) => {
+      child.on('close', r);
+      child.stdin.end(JSON.stringify(outcome({ result: 'unknown', sync_token_after: null })));
+    });
+    expect([code, out]).toEqual([0, '']);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(14_500);
   });
 });
