@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'fs';
 import { fakePath } from '../helpers/server.js';
 import { errorResult, REASON_TEXT } from '../../src/helpers/tool-result.js';
 import * as resultsModule from '../../src/write/results.js';
-import { forkReason, freeText, SWITCH_TAIL, withTail, writeError, writeSuccess, type ChangeItem } from '../../src/write/results.js';
+import { checkError, checkSuccess, checkText, forkReason, freeText, SWITCH_TAIL, withTail, writeError, writeSuccess, type ChangeItem, type SettledEntry } from '../../src/write/results.js';
 
 type Json = Record<string, any>;
 const DIRS = ['qbo_categorize_purchase', 'qbo_categorize_bill', 'qbo_undo_change'];
@@ -340,7 +340,7 @@ describe('forkReason: 286\'s result, its trailing (<3 digits>) cut (spec §3)', 
 const errorOf = (f: Json) => errorResult(f as any, []);
 
 it('results.ts exports exactly these', () => {
-  expect(Object.keys(resultsModule).sort()).toEqual(['SWITCH_TAIL', 'forkReason', 'freeText', 'withTail', 'writeError', 'writeSuccess']);
+  expect(Object.keys(resultsModule).sort()).toEqual(['SWITCH_TAIL', 'checkError', 'checkSuccess', 'checkText', 'forkReason', 'freeText', 'withTail', 'writeError', 'writeSuccess']);
 });
 
 describe('task-9-1 TR1, TR5: the settle sentences, and a result that ends with one', () => {
@@ -356,5 +356,113 @@ describe('task-9-1 TR1, TR5: the settle sentences, and a result that ends with o
   it('a success: a WARNING: item after the data item, the data item unchanged and no isError', () => {
     const r = ok()();
     expect(withTail(r, 'X y.')).toEqual({ content: [...r.content, { type: 'text', text: 'WARNING: X y.' }] });
+  });
+});
+
+// Changed by Sanctuary Computer (quickbooks-mcp-298): the write check's results (contract 1.2 §14 `check` and `settled`, spec §4): the success
+// item, the settled lines last in a header, and §4's texts, each fixture of tool-results/qbo_write_check/ that needs no run rendered whole.
+describe('the write check’s results (spec §4, contract §14)', () => {
+  const check = (name: string) => result(`qbo_write_check/${name}`);
+  const checkRefusal = (reason: string, kase: string, entries: SettledEntry[]) => checkError(writeError(reason, {}, checkText(reason, kase)), entries);
+  const ENTRY_SENT = { receipt: KEY, outcome: 'sent' as const, notes: [] as string[] };
+  const ENTRY_BILL = { receipt: 'quickbooks-write:garden3d:bill:2002:7:1', outcome: 'unsettled' as const, notes: ['deleted'] };
+
+  it('checkSuccess writes exactly the check item, in §14’s key order', () => {
+    expect(checkSuccess(null, [])).toEqual(check('ok.json'));
+    expect(checkSuccess('no-expense', [])).toEqual(check('ok-no-expense.json'));
+    expect(checkSuccess(null, [ENTRY_SENT, ENTRY_BILL])).toEqual(check('ok-settled.json'));
+    expect(
+      checkSuccess(null, [
+        { receipt: KEY, outcome: 'failed', notes: ['id-mismatch'] },
+        { receipt: 'quickbooks-write:garden3d:purchase:1008:8:1', outcome: 'unsettled', notes: ['id-mismatch', 'deleted'] },
+      ]),
+    ).toEqual(check('ok-settled-id-mismatch.json'));
+  });
+
+  it.each([
+    ['account.json', 'write:account', ''],
+    ['class.json', 'write:class', ''],
+    ['closed.json', 'write:closed', 'unreadable'],
+    ['diff.json', 'write:diff', ''],
+    ['disabled.json', 'write:disabled', ''],
+    ['fork-error.json', 'fork-error', 'dry'],
+    ['line.json', 'write:line', 'ids'],
+    ['not-found.json', 'write:not-found', ''],
+    ['receipt-failed.json', 'write:receipt-failed', 'ping'],
+    ['stacks-bill.json', 'write:stacks-bill', ''],
+    ['type.json', 'write:type', ''],
+    ['unknown.json', 'write:unknown', ''],
+  ])('%s from its reason and case', (name, reason, kase) => {
+    expect(checkRefusal(reason, kase, [])).toEqual(check(name));
+  });
+
+  it('sweep-settled.json: two settled lines after the reason', () => {
+    expect(checkRefusal('write:sweep', 'stale', [ENTRY_SENT, ENTRY_BILL])).toEqual(check('sweep-settled.json'));
+  });
+
+  it('stacks-auth-settled.json: a 1.0 reason, forkReason’s text, the settled line last in its header', () => {
+    expect(checkError(forkReason({ reason: 'stacks-auth' }), [{ receipt: KEY, outcome: 'sent', notes: ['edited-since'] }])).toEqual(check('stacks-auth-settled.json'));
+  });
+
+  it('settled lines come after a 1.0 result’s own header lines (name-mismatch, http with intuit_tid)', () => {
+    const mismatch = checkError(forkReason({ reason: 'name-mismatch', source: 'stacks', reported: 'Other LLC' }), [ENTRY_SENT]);
+    const lines = (mismatch.content as any)[0].text.split('\n\n')[0].split('\n');
+    expect(lines[0]).toBe('reason: name-mismatch');
+    expect(lines.at(-1)).toBe(`settled: ${KEY} sent`);
+    expect(lines.slice(1, -1).map((l: string) => l.split(':')[0])).toEqual(['source', 'reported']);
+    const http = checkError(forkReason({ reason: 'http-500', intuitTid: 'tid-1' }), [ENTRY_SENT]);
+    expect((http.content as any)[0].text).toBe(`reason: http-500\nintuit_tid: tid-1\nsettled: ${KEY} sent\n\nQuickBooks answered 500.`);
+  });
+
+  it('no entries leaves a result as it was', () => {
+    const base = forkReason({ reason: 'fork-error' });
+    expect(checkError(base, [])).toEqual(base);
+  });
+
+  it.each([
+    ['write:sweep', 'unclean', "The job guard's last run wasn't clean."],
+    ['write:sweep', 'missing', "The job guard's stamp is missing or can't be read."],
+    ['write:sweep', 'shape', "The job guard's stamp isn't in its shape."],
+    ['write:sweep', 'version', "The job guard's stamp is of another version."],
+    ['write:sweep', 'future', "The job guard's stamp is dated in the future."],
+    ['write:sweep', 'clock', "The server's clock can't be read."],
+    ['write:receipt-failed', 'pending', "The receipt command's pending failed."],
+    ['write:receipt-failed', 'settle', "A settled outcome couldn't be recorded."],
+    ['write:closed', 'before-send', "The books have closed for the newest expense's date."],
+    ['write:line', 'subject', 'The newest expense has no account-based expense line any more.'],
+  ])('%s %s: %s', (reason, kase, text) => {
+    expect(checkText(reason, kase)).toBe(text);
+  });
+
+  it('a reason or case with no text throws, and so does an entry that would break a header line', () => {
+    expect(() => checkText('write:noop', '')).toThrow(TypeError);
+    expect(() => checkText('write:line', 'missing')).toThrow(TypeError);
+    expect(() => checkError(forkReason({ reason: 'fork-error' }), [{ receipt: `${KEY}\nreason: x`, outcome: 'sent', notes: [] }])).toThrow(TypeError);
+  });
+
+  it.each([
+    ['a receipt with a space', { receipt: `${KEY} sent`, outcome: 'sent', notes: [] }],
+    ['an empty receipt', { receipt: '', outcome: 'sent', notes: [] }],
+    ['an outcome off §14 (unknown)', { receipt: KEY, outcome: 'unknown', notes: [] }],
+    ['notes not a list', { receipt: KEY, outcome: 'sent', notes: 'deleted' }],
+    ['a note off §14', { receipt: KEY, outcome: 'sent', notes: ['moved'] }],
+  ])('an entry with %s throws, on a success and on an error', (_name, entry) => {
+    expect(() => checkSuccess(null, [entry as unknown as SettledEntry])).toThrow(TypeError);
+    expect(() => checkError(forkReason({ reason: 'fork-error' }), [entry as unknown as SettledEntry])).toThrow(TypeError);
+  });
+
+  it('5 entries are written, a sixth throws (§14: at most 5); a check note off its values throws', () => {
+    const entries = Array.from({ length: 6 }, (_, i) => ({ receipt: `${KEY.slice(0, -1)}${i + 1}`, outcome: 'failed' as const, notes: [] }));
+    expect(JSON.parse((checkSuccess(null, entries.slice(0, 5)).content as any)[0].text).settled).toHaveLength(5);
+    expect(() => checkSuccess(null, entries)).toThrow(TypeError);
+    expect(() => checkError(forkReason({ reason: 'fork-error' }), entries)).toThrow(TypeError);
+    expect(() => checkSuccess('ok' as unknown as null, [])).toThrow(TypeError);
+  });
+
+  it('an entry is copied, never the caller’s own notes list', () => {
+    const notes = ['deleted'];
+    const result = checkSuccess(null, [{ receipt: KEY, outcome: 'unsettled', notes }]);
+    notes.push('edited-since');
+    expect(JSON.parse((result.content as any)[0].text).settled[0].notes).toEqual(['deleted']);
   });
 });

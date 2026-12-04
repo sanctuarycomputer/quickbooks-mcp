@@ -69,6 +69,24 @@ export function fetchPreferences(): Promise<Answer> {
   return get((realm) => `${company(realm)}/preferences?minorversion=${MINOR_VERSION}`);
 }
 
+// Changed by Sanctuary Computer (quickbooks-mcp-298): the write check's subject query (spec D4, A2.1, A2.3), 291's `query` rule deciding it
+// as for any read: one per entity in a call.
+/** The two entities the write check queries for its subject. */
+export type QueryEntity = "Purchase" | "Bill";
+
+/** The write check's statement for `entity`: its newest 20, newest first. */
+export function queryStatement(entity: QueryEntity): string {
+  return `select * from ${entity} orderby TxnDate desc maxresults 20`;
+}
+
+export function queryUrl(realm: string, entity: QueryEntity): string {
+  return `${company(realm)}/query?query=${encodeURIComponent(queryStatement(entity))}&minorversion=${MINOR_VERSION}&format=json`;
+}
+
+export function fetchQuery(entity: QueryEntity): Promise<Answer> {
+  return get((realm) => queryUrl(realm, entity));
+}
+
 /** The answer's `intuit_tid` as 286 reads it (qbo-transport.ts): the name in any case, its form, and none that holds a token of the call's. Not
  * checked for STACKS_QBO_TOKEN, as 286 does: that key is never sent to QuickBooks. */
 function intuitTid(headers: unknown, held: readonly string[]): { intuit_tid?: string } {

@@ -2,7 +2,7 @@
 // A1.10 (outcomeRecorded), each from the receipt-cmd/ vectors' answers and each not-quite-ok variant; and isMoved, the SyncToken compare
 // (§17 Settling's "moved"). Anything not exactly ok is not ok. The results these give are T6, T7 and T8's.
 import { describe, expect, it } from '@jest/globals';
-import { intentOk, isMoved, lookupOk, outcomeRecorded } from '../../src/write/answers.js';
+import { intentOk, isMoved, lookupOk, outcomeRecorded, pendingOk, pingOk } from '../../src/write/answers.js';
 import { vector } from './receipt-fake.js';
 
 const KEY = 'quickbooks-write:garden3d:purchase:1001:3:1';
@@ -385,5 +385,95 @@ describe('isMoved: both SyncTokens digits, the got one greater as an integer', (
   });
   it.each([4, 4n, null, undefined, ['4']])('a got of %p is not moved', (got) => {
     expect(isMoved('3', got)).toBe(false);
+  });
+});
+
+// Changed by Sanctuary Computer (quickbooks-mcp-298): pendingOk and pingOk, the write check's readers (spec D1, D12; contract §20 `pending`,
+// `ping`). Anything not exactly ok is not ok.
+describe('pendingOk: exactly { ok: true, intents }, each entry a valid lookup of the call’s company, unknown or no outcome (D1, D12)', () => {
+  const OK_VECTORS = [
+    'pending-five.json',
+    'pending-id-mismatch.json',
+    'pending-later-intent-not-superseding.json',
+    'pending-nearest-later-intent-decides.json',
+    'pending-none.json',
+    'pending-other-company-excluded.json',
+    'pending-refused-excluded.json',
+    'pending-same-token-failed-not-superseding.json',
+    'pending-superseded-later-intent.json',
+    'pending-superseded-same-token.json',
+    'pending-unknown.json',
+  ];
+  it.each(OK_VECTORS)('%s’s answer reads ok, its entries as given', (name) => {
+    const { answer } = vector(name);
+    expect(pendingOk(answer, 'garden3d')).toStrictEqual(answer.intents);
+  });
+  it.each(['pending-ledger-malformed.json', 'pending-ledger-notion-bad-at.json', 'pending-ledger-outcome-bad-at.json'])('%s’s not-ok answer reads not ok', (name) => {
+    expect(pendingOk(vector(name).answer, 'garden3d')).toBeNull();
+  });
+  it('more than 5 valid entries read ok whole: the caller takes 5', () => {
+    const five = vector('pending-five.json').answer;
+    const sixth = clone(five.intents[4]);
+    const key = sixth.key.replace(':7004:', ':7005:');
+    sixth.key = key;
+    sixth.intent.key = key;
+    sixth.intent.id = '7005';
+    expect(pendingOk({ ok: true, intents: [...five.intents, sixth] }, 'garden3d')).toHaveLength(6);
+  });
+
+  const base = () => clone(vector('pending-unknown.json').answer);
+  const withEntry = (edit: (entry: any) => void) => {
+    const answer = base();
+    edit(answer.intents[0]);
+    return answer;
+  };
+  it.each([
+    ['not an object', 'ok'],
+    ['ok false', { ok: false, reason: 'failed', cause: 'ledger' }],
+    ['ok "true"', { ...base(), ok: 'true' }],
+    ['an extra key', { ...base(), extra: 1 }],
+    ['no intents', { ok: true }],
+    ['intents not an array', { ok: true, intents: {} }],
+    ['the runner’s command failure', { ok: false, reason: 'failed', cause: 'command' }],
+    ['an entry that is no object', { ok: true, intents: [null] }],
+    ['an entry with an extra key', withEntry((e) => (e.extra = 1))],
+    ['an entry with no key', withEntry((e) => delete e.key)],
+    ['an entry whose key isn’t its intent’s', withEntry((e) => (e.key = e.key.replace(':1001:', ':1002:')))],
+    ['an entry of another company', withEntry((e) => {
+      for (const k of ['key']) e[k] = e[k].replace('garden3d', 'usb-club');
+      e.intent.key = e.key;
+      e.intent.company = 'usb-club';
+    })],
+    ['an entry whose latest outcome is sent', withEntry((e) => (e.outcome.result = 'sent'))],
+    ['an entry whose latest outcome is failed', withEntry((e) => (e.outcome.result = 'failed'))],
+    ['an entry whose intent at fails the ledger’s test', withEntry((e) => (e.intent.at = '2026-11-18T14:00:00Z'))],
+    ['an entry whose superseded pair is half set', withEntry((e) => (e.superseded_ahead = 0))],
+  ])('%s reads not ok', (_name, answer) => {
+    expect(pendingOk(answer, 'garden3d')).toBeNull();
+  });
+  it('two entries with one key read not ok (D12)', () => {
+    const answer = base();
+    answer.intents.push(clone(answer.intents[0]));
+    expect(pendingOk(answer, 'garden3d')).toBeNull();
+  });
+  it('a valid answer asked for another company reads not ok', () => {
+    expect(pendingOk(base(), 'usb-club')).toBeNull();
+  });
+});
+
+describe('pingOk: exactly { ok: true } (contract §20 `ping`)', () => {
+  it('ping-ok.json’s answer is ok', () => {
+    expect(pingOk(vector('ping-ok.json').answer)).toBe(true);
+  });
+  it.each([
+    ['ping-ledger-malformed.json', vector('ping-ledger-malformed.json').answer],
+    ['ping-lock-busy.json', vector('ping-lock-busy.json').answer],
+    ['an extra key', { ok: true, x: 1 }],
+    ['ok "true"', { ok: 'true' }],
+    ['the runner’s command failure', { ok: false, reason: 'failed', cause: 'command' }],
+    ['null', null],
+    ['an array', [true]],
+  ])('%s is not ok', (_name, answer) => {
+    expect(pingOk(answer)).toBe(false);
   });
 });

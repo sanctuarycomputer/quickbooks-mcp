@@ -202,3 +202,82 @@ export function forkReason(f: Failure): CallToolResult {
   const [first] = result.content as Array<{ type: "text"; text: string }>;
   return { content: [text(first.text.replace(/ \([0-9]{3}\)(\.?)$/, "$1"))], isError: true };
 }
+
+// Changed by Sanctuary Computer (quickbooks-mcp-298): the write check's results, contract 1.2 §14 `check` and `settled`, and spec §4's
+// texts. Every entry is checked as it is written, so no header line can be broken and no item off §14 is written: a bad one throws.
+
+/** One `settled` entry (§14): an attempt key, the settled outcome, and its notes in `m` order. */
+export type SettledEntry = { receipt: string; outcome: "sent" | "sent-diff" | "failed" | "unsettled"; notes: readonly string[] };
+const OUTCOMES: readonly unknown[] = ["sent", "sent-diff", "failed", "unsettled"];
+const ENTRY_NOTES: readonly unknown[] = ["id-mismatch", "edited-since", "deleted"];
+/** §14: at most 5 `settled` lines or items. */
+const SETTLED_MAX = 5;
+/** A `settled` value's parts are space-separated: an attempt key holds no space. */
+const KEY_PART = /^[^\s]+$/;
+
+/** An entry, checked: a one-line key with no space, an outcome and notes among §14's values. */
+function entryOk(entry: SettledEntry): SettledEntry {
+  if (!KEY_PART.test(oneLine(entry.receipt))) throw new TypeError("results: a settled receipt holds no space");
+  oneOf(entry.outcome, OUTCOMES, "outcome");
+  if (!Array.isArray(entry.notes)) throw new TypeError("results: notes is a list");
+  for (const note of entry.notes) oneOf(note, ENTRY_NOTES, "a settled note");
+  return { receipt: entry.receipt, outcome: entry.outcome, notes: [...entry.notes] };
+}
+
+function entriesOk(entries: readonly SettledEntry[]): SettledEntry[] {
+  if (entries.length > SETTLED_MAX) throw new TypeError("results: at most 5 settled entries");
+  return entries.map(entryOk);
+}
+
+/** A write check success: exactly `{ result, note, settled }`, `note` null or `no-expense` (§14 `check`). */
+export function checkSuccess(note: null | "no-expense", entries: readonly SettledEntry[]): CallToolResult {
+  oneOf(note, [null, "no-expense"], "a check note");
+  return { content: [text(JSON.stringify({ result: "ok", note, settled: entriesOk(entries) }))] };
+}
+
+/** An error result with a `settled:` line for each entry, last in its header (after any 1.0 header line); no entries leave it as it was. */
+export function checkError(result: CallToolResult, entries: readonly SettledEntry[]): CallToolResult {
+  const checked = entriesOk(entries);
+  if (checked.length === 0) return result;
+  // Every write and 1.0 error is one text item: a header block, an empty line, the free text.
+  const [first] = result.content as Array<{ type: "text"; text: string }>;
+  const cut = first.text.indexOf("\n\n");
+  const lines = checked.map(({ receipt, outcome, notes }) => `settled: ${[receipt, outcome, ...notes].join(" ")}`);
+  return { content: [text(`${first.text.slice(0, cut)}\n${lines.join("\n")}${first.text.slice(cut)}`)], isError: true };
+}
+
+/** Spec §4, by reason and case (`""` for a reason with one text). */
+const CHECK_TEXTS = table({
+  "write:sweep": table({
+    stale: "The job guard's stamp is stale.",
+    unclean: "The job guard's last run wasn't clean.",
+    missing: "The job guard's stamp is missing or can't be read.",
+    shape: "The job guard's stamp isn't in its shape.",
+    version: "The job guard's stamp is of another version.",
+    future: "The job guard's stamp is dated in the future.",
+    clock: "The server's clock can't be read.",
+  }),
+  "write:receipt-failed": table({
+    pending: "The receipt command's pending failed.",
+    settle: "A settled outcome couldn't be recorded.",
+    ping: "The receipt command's ping failed.",
+  }),
+  "write:closed": table({ unreadable: "The company's close date isn't a date.", "before-send": "The books have closed for the newest expense's date." }),
+  "write:not-found": one("The newest expense was deleted while the check ran."),
+  "write:type": one("The newest expense changed type while the check ran."),
+  "write:stacks-bill": one("The newest bill turned out to be Stacks'."),
+  "write:line": table({ ids: "The newest expense has a line without an Id.", subject: "The newest expense has no account-based expense line any more." }),
+  "write:account": one("The newest expense's account no longer exists."),
+  "write:class": one("The newest expense's class no longer exists."),
+  "write:diff": one("The built request differs from the expense."),
+  "fork-error": table({ dry: "The guard's dry decision refused the built request." }),
+  "write:unknown": one("A change's result is still unknown after its refetch failed."),
+  "write:disabled": one("Writes are switched off; every other part of the check passed."),
+});
+
+/** §4's text for a reason and case; one it lacks is a bug: it throws. */
+export function checkText(reason: string, kase: string): string {
+  const sentence = CHECK_TEXTS[reason]?.[kase];
+  if (sentence === undefined) throw new TypeError(`results: no check text for ${reason} ${kase}`);
+  return sentence;
+}
