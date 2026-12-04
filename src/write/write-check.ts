@@ -1,20 +1,23 @@
 // Sanctuary Computer (quickbooks-mcp-298): `qbo_write_check`, contract 1.2 §19 (docs/contracts/quickbooks.md in Stacksbot): every pre-send
-// rule, sent nowhere. In one call: the call prepared when it first needs QuickBooks (spec D3); the preferences (`write:closed` when the close
+// rule, sent nowhere. In one call: unless `settle` is false, `pending` read strictly and its first 5 attempts settled by §17, each settled
+// outcome an entry (D1, D2, D13); the call prepared when it first needs QuickBooks (spec D3); the preferences (`write:closed` when the close
 // date isn't a date); the subject, the newest Purchase of the 20 newest that passes `type`, `closed` and *subject line*, else the newest
 // such Bill also passing `stacks-bill` (D4); 293's preSend in `dry` mode on it; the guard's dry decision on its body (D5); `ping`; the sweep
 // stamp; the switch file. Each failure is kept by its precedence row and the lowest row answers; a row-1 failure ends the run (D8). It never
-// posts, registers a capability, or asks the receipt command for an intent or a lookup. Any throw answers `fork-error` (D7).
+// posts, registers a capability, or asks the receipt command for an intent or a lookup. Any throw answers `fork-error` with the entries (D7).
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { currentCall, runInCall, type CallStore, type Failure } from "../clients/call-context.js";
 import type { GuardContext } from "../clients/guard-decide.js";
 import type { WriteRuntime, WriteToolDefinition } from "../helpers/register-tool.js";
-import { pingOk } from "./answers.js";
+import { pendingOk, pingOk, type IntentLine } from "./answers.js";
+import { rereadTxn } from "./change.js";
 import { fetchPreferences, fetchQuery, updateUrl, type Answer, type QueryEntity, type UpdateEntity } from "./client.js";
 import type { Transaction } from "./compare.js";
 import type { WriteKit } from "./kit.js";
 import { preSend, type Refusal } from "./pre-send.js";
 import { runReceipt } from "./receipt-cmd.js";
+import { applySettled, settle } from "./settle.js";
 import { checkError, checkSuccess, checkText, forkReason, writeError, type SettledEntry } from "./results.js";
 import { isRecord, prop, ruleClosed, ruleStacksBill, ruleSubjectLine, ruleType } from "./rules.js";
 import { sweepRow } from "./sweep.js";
@@ -110,20 +113,64 @@ function preSendFailure(pre: Refusal): { row: number; result: CallToolResult } {
   return { row, result: refusal(failure.reason, CASED.includes(failure.reason) ? Object(detail).case : "") };
 }
 
-async function check(tools: CheckTools, company: string, runtime: WriteRuntime): Promise<CallToolResult> {
+/** §19 step 1: at most this many of `pending`'s attempts are settled in one run; the rest wait for the next (D1). */
+const SETTLE_MAX = 5;
+
+/** D13's mark: a settled `sent` or `sent-diff` supersedes every later attempt of the run on the same transaction and SyncToken. */
+const spot = (intent: IntentLine): string => `${intent.type}:${intent.id}:${intent.sync_token}`;
+
+type Fail = (row: number, result: CallToolResult) => void;
+
+/**
+ * Step 1 (D1-D3, D13): `pending` read strictly (not ok is row 2, case `pending`, nothing settled); each of the first 5 settled by §17 with
+ * `rereadTxn` behind the call's one prepare; a settled outcome is an entry (D2) acted on by `applySettled` (not recorded is row 2, case
+ * `settle`, the run going on); a `stays` is row 11; a `wait` nothing.
+ */
+async function settleStep(tools: CheckTools, company: string, runtime: WriteRuntime, prepare: () => Promise<Failure | null>, entries: SettledEntry[], fail: Fail): Promise<void> {
   const { cfg } = runtime;
   const { kit, sw } = tools;
-  // The run's settled entries, carried by every answer (§19). Task 4's settle fills it.
+  const listed = pendingOk(await runReceipt(cfg, { cmd: "pending", company }, { spawn: kit.spawn }), company);
+  if (listed === null) return fail(2, refusal("write:receipt-failed", "pending"));
+  const superseded = new Set<string>();
+  for (const one of listed.slice(0, SETTLE_MAX)) {
+    // §17 Settling row 2, as if the command had said so: `failed`, no refetch (D13).
+    const attempt = superseded.has(spot(one.intent)) ? { ...one, superseded_ahead: 0 } : one;
+    const { type, id } = attempt.intent;
+    const settled = await settle(attempt, {
+      reread: async () => ((await prepare()) === null ? rereadTxn(type, id) : { kind: "failed" }),
+      wall: kit.wall,
+    });
+    if (settled === "wait") continue;
+    if (settled === "stays") {
+      fail(11, refusal("write:unknown"));
+      continue;
+    }
+    // D13 acts on settle's answer, whether or not its outcome line is recorded (spec-3 S3-2).
+    if (settled.result === "sent" || settled.result === "sent-diff") superseded.add(spot(attempt.intent));
+    const notes = [...(attempt.outcome?.note === "id-mismatch" ? ["id-mismatch"] : []), ...(settled.note === null ? [] : [settled.note])];
+    entries.push({ receipt: attempt.key, outcome: settled.result, notes });
+    if ((await applySettled(attempt, settled, { cfg, kit, sw })) === "none") fail(2, refusal("write:receipt-failed", "settle"));
+  }
+}
+
+async function check(tools: CheckTools, company: string, settleOn: boolean, runtime: WriteRuntime): Promise<CallToolResult> {
+  const { cfg } = runtime;
+  const { kit, sw } = tools;
+  // The run's settled entries, carried by every answer (§19).
   const entries: SettledEntry[] = [];
   // Each failure with its row, in run order; the lowest row answers, and of one row the first in run order (a stable sort; §4: it names
   // `write:receipt-failed`'s case).
   const failed: Array<{ row: number; result: CallToolResult }> = [];
-  const fail = (row: number, result: CallToolResult): void => void failed.push({ row, result });
+  const fail: Fail = (row, result) => void failed.push({ row, result });
+  // The call is prepared once, when it first needs QuickBooks: before the first settle's refetch, else before preferences (D3).
+  let prepared: Promise<Failure | null> | undefined;
+  const prepare = (): Promise<Failure | null> => (prepared ??= runtime.companies.prepareCall(company));
   let subject: { entity: UpdateEntity; id: string } | null = null;
   try {
+    // Step 1.
+    if (settleOn) await settleStep(tools, company, runtime, prepare, entries, fail);
     try {
-      // The call is prepared once, when it first needs QuickBooks (D3).
-      const failure = await runtime.companies.prepareCall(company);
+      const failure = await prepare();
       if (failure !== null) throw new RowOne(forkReason(failure));
       // Step 2.
       const prefs = prop((await readBody(fetchPreferences)).Preferences, "AccountingInfoPrefs");
@@ -177,6 +224,6 @@ export function writeCheckTool(tools: CheckTools): WriteToolDefinition<typeof wr
     description: "Run the write path's checks for a company without changing anything (the daily check's dry run).",
     schema: writeCheckParams,
     // The call is opened at once and prepared when it first needs QuickBooks (D3).
-    handler: ({ company }, runtime) => runInCall(company, () => check(tools, company, runtime)),
+    handler: ({ company, params }, runtime) => runInCall(company, () => check(tools, company, params.settle, runtime)),
   };
 }

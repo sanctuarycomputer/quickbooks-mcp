@@ -15,6 +15,8 @@ import { buildBody } from '../../src/write/rules.js';
 import { writeCheckTool } from '../../src/write/write-check.js';
 import { entityOf, fixture, sharedId, withoutId, type Json } from './derive.js';
 import { STAMP_NOW, qboPath, world, writeRig, type World } from './write-rig.js';
+import { vector } from './receipt-fake.js';
+import { stacksFake } from '../fakes/stacks-token.js';
 
 jest.setTimeout(30000);
 const rig = writeRig();
@@ -54,13 +56,23 @@ const ran: string[] = [];
 /** Every request the guard decided during a call that wasn't a GET: a dry run that tries to send shows here, though the guard refuses it. */
 const sent: string[] = [];
 /** The world, its books gaining the two query answers (`query:Purchase`, `query:Bill`, by the decoded statement's entity) and every query row's own fetch. */
-function checkWorld(opts: { switchOn?: boolean; ping?: unknown[] } = {}): World {
-  w = world(rig, { pending: ['pending-none.json'], ping: (opts.ping ?? ['ping-ok.json']) as any }, { switchOn: opts.switchOn });
+function checkWorld(opts: { switchOn?: boolean; ping?: unknown[]; pending?: unknown[]; outcome?: unknown[] } = {}): World {
+  const script = { pending: opts.pending ?? ['pending-none.json'], ping: opts.ping ?? ['ping-ok.json'], outcome: opts.outcome ?? [] };
+  w = world(rig, script as any, { switchOn: opts.switchOn });
   w.books['query:Purchase'] = purchases();
   w.books['query:Bill'] = bills(...ALL_BILLS);
   for (const row of rowsOf(purchases())) w.books[`purchase/${row.Id}`] ??= { Purchase: row, time: '2026-11-18T09:00:00.000-08:00' };
   const base = rig.answer;
+  const taken = new Map<string, number>();
   rig.answer = (call) => {
+    // A path holding a list answers its items in turn, the last kept (a refetch, then the subject's own fetch).
+    const listed = w.books[qboPath(call)] as unknown;
+    if (call.method === 'GET' && Array.isArray(listed)) {
+      const n = taken.get(qboPath(call)) ?? 0;
+      taken.set(qboPath(call), n + 1);
+      const book = listed[Math.min(n, listed.length - 1)];
+      return 'answer' in book ? book.answer : { status: 200, body: JSON.stringify(book) };
+    }
     if (call.method === 'GET' && qboPath(call) === 'query') {
       const entity = /\bfrom\s+([A-Za-z]+)/i.exec(new URL(call.path!, 'https://x').searchParams.get('query') ?? '')?.[1];
       const book = w.books[`query:${entity}`] as any;
@@ -122,7 +134,7 @@ describe('A2.1-A2.4: the subject', () => {
       ['format', 'json'],
     ]);
     expect(statementsOf()).toEqual([PURCHASE_Q]);
-    expect(cmds()).toEqual(['ping']);
+    expect(cmds()).toEqual(['pending', 'ping']);
   });
 
   it('A2.2: the newest closed row is skipped (1001 dated the close date, third) → 1005 taken', async () => {
@@ -202,7 +214,7 @@ describe('A2.4b: row 1 for the three new reads, the switch absent', () => {
     expect(statementsOf()).toEqual(statements);
     expect(byIdFetches()).toEqual([]);
     // D8: no ping, sweep or switch after a row-1 failure.
-    expect(cmds()).toEqual([]);
+    expect(cmds()).toEqual(['pending']);
   });
 
   it.each([
@@ -220,7 +232,7 @@ describe('A2.4b: row 1 for the three new reads, the switch absent', () => {
     w.books[book] = answer;
     const { call } = await start();
     expect(await call()).toEqual(FORK);
-    expect(cmds()).toEqual([]);
+    expect(cmds()).toEqual(['pending']);
   });
 
   it('a chosen row whose Id isn’t one: preSend’s fork-error, row 1', async () => {
@@ -332,7 +344,7 @@ describe('A2.6: each fresh-copy rule, the subject passing at query time', () => 
     w.books['purchase/1001'] = fail500;
     const { call } = await start();
     expect(await call()).toEqual(HTTP_500);
-    expect(cmds()).toEqual([]);
+    expect(cmds()).toEqual(['pending']);
   });
 });
 
@@ -341,7 +353,7 @@ describe('A2.7: ping', () => {
     checkWorld();
     const { call } = await start();
     expect(await call({ settle })).toEqual(expected('ok.json'));
-    expect(cmds()).toEqual(['ping']);
+    expect(cmds()).toEqual((settle ? ['pending', 'ping'] : ['ping']));
   });
 
   it.each([
@@ -466,7 +478,7 @@ describe('row 1 and D7, the other ways', () => {
     rig.fail = (call) => (qboPath(call) === 'query' ? how : undefined);
     const { call } = await start();
     expect(await call()).toEqual(answer);
-    expect(cmds()).toEqual([]);
+    expect(cmds()).toEqual(['pending']);
   });
   it('the call’s prepare failing (companyinfo answering 500) is row 1, nothing read after it', async () => {
     checkWorld({ switchOn: false });
@@ -474,7 +486,7 @@ describe('row 1 and D7, the other ways', () => {
     const { call } = await start();
     expect(text(await call())).toMatch(/^reason: http-500\n/);
     expect(rig.qbo()).toEqual([`GET companyinfo/${REALM}`]);
-    expect(cmds()).toEqual([]);
+    expect(cmds()).toEqual(['pending']);
   });
   it('D7: a throw of the write check’s own (a dry seam that throws) answers fork-error with 286’s text', async () => {
     checkWorld();
@@ -484,6 +496,291 @@ describe('row 1 and D7, the other ways', () => {
       }) as any,
     });
     expect(await call()).toEqual(FORK);
+  });
+});
+
+/**
+ * A pending entry from pending-unknown.json's for the attempt named (D1's shape). `outcome` undefined keeps its `unknown` line (30 min old),
+ * null drops it; `ahead` sets the superseded pair.
+ */
+function due(o: { type?: 'purchase' | 'bill'; id?: string; token?: string; n?: number; at?: string; outcome?: null | { at?: string; note?: string | null }; ahead?: number } = {}): Json {
+  const e = vector('pending-unknown.json').answer.intents[0];
+  const type = o.type ?? 'purchase';
+  const id = o.id ?? '1001';
+  const token = o.token ?? '3';
+  const n = o.n ?? 1;
+  const key = `quickbooks-write:garden3d:${type}:${id}:${token}:${n}`;
+  e.key = key;
+  Object.assign(e.intent, { key, n, type, id, sync_token: token }, o.at === undefined ? {} : { at: o.at });
+  if (o.outcome === null) e.outcome = null;
+  else {
+    e.outcome.key = key;
+    if (o.outcome?.at !== undefined) e.outcome.at = o.outcome.at;
+    if (o.outcome?.note !== undefined) e.outcome.note = o.outcome.note;
+  }
+  if (o.ahead !== undefined) Object.assign(e, { superseded_ahead: o.ahead, superseded_by: `quickbooks-write:garden3d:${type}:${id}:${token}:${n + 1}` });
+  return e;
+}
+const pendingOf = (...entries: Json[]): unknown[] => [{ answer: { ok: true, intents: entries } }];
+const RECORDED = { answer: { ok: true, notion: true } };
+const NOT_RECORDED = { answer: { ok: false, reason: 'failed', cause: 'lock' } };
+const recorded = (k: number): unknown[] => Array.from({ length: k }, () => RECORDED);
+const K1001 = 'quickbooks-write:garden3d:purchase:1001:3:1';
+const keyOf = (id: string, token = '3', n = 1): string => `quickbooks-write:garden3d:purchase:${id}:${token}:${n}`;
+const outcomes = (): Json[] => w.fake.requests().filter((r: any) => r.cmd === 'outcome') as Json[];
+const AFTER = (): Json => fixture('fetched/purchase-1001-after.json');
+const DELETED = { answer: { status: 400, body: JSON.stringify(fixture('faults/get-deleted.json')) } };
+const okWith = (settled: Json[]): Json => ({ content: [{ type: 'text', text: JSON.stringify({ result: 'ok', note: null, settled }) }] });
+/** An error result with `settled:` lines last in its header. */
+const withSettled = (base: Json, ...lines: string[]): Json => {
+  const t: string = base.content[0].text;
+  const cut = t.indexOf('\n\n');
+  return { ...base, content: [{ type: 'text', text: `${t.slice(0, cut)}\n${lines.map((l) => `settled: ${l}`).join('\n')}${t.slice(cut)}` }] };
+};
+const RECEIPT_SETTLE = errorOf('write:receipt-failed', "A settled outcome couldn't be recorded.");
+const RECEIPT_PENDING = errorOf('write:receipt-failed', "The receipt command's pending failed.");
+const UNKNOWN = expected('unknown.json');
+const refetches = (id: string): number => rig.qbo().filter((q) => q === `GET purchase/${id}`).length;
+
+describe('A2.11: the settle files, each from its own run', () => {
+  it('ok-settled.json: 1001 settled sent from its refetch, bill 2002 deleted; the two outcome requests', async () => {
+    checkWorld({ pending: pendingOf(due(), due({ type: 'bill', id: '2002', token: '7' })), outcome: recorded(2) });
+    w.books['purchase/1001'] = AFTER();
+    w.books['bill/2002'] = DELETED;
+    const { call } = await start();
+    expect(await call()).toEqual(expected('ok-settled.json'));
+    expect(outcomes().map((o) => [o.key, o.result, o.sync_token_after, o.note])).toEqual([
+      [K1001, 'sent', '4', null],
+      ['quickbooks-write:garden3d:bill:2002:7:1', 'unsettled', null, 'deleted'],
+    ]);
+    expect(cmds()).toEqual(['pending', 'outcome', 'outcome', 'ping']);
+  });
+
+  it('ok-settled-id-mismatch.json: the latest outcome’s id-mismatch first in each entry’s notes', async () => {
+    checkWorld({ pending: pendingOf(due({ outcome: { note: 'id-mismatch' } }), due({ id: '1008', token: '8', outcome: { note: 'id-mismatch' } })), outcome: recorded(2) });
+    w.books['purchase/1008'] = DELETED;
+    const { call } = await start();
+    expect(await call()).toEqual(expected('ok-settled-id-mismatch.json'));
+  });
+
+  it('sweep-settled.json: the settled lines on a later row’s answer', async () => {
+    checkWorld({ pending: pendingOf(due(), due({ type: 'bill', id: '2002', token: '7' })), outcome: recorded(2) });
+    w.books['purchase/1001'] = AFTER();
+    w.books['bill/2002'] = DELETED;
+    copyFileSync(fakePath('sweep-stamp/stale.json'), w.stampPath);
+    const { call } = await start();
+    expect(await call()).toEqual(expected('sweep-settled.json'));
+  });
+
+  it('stacks-auth-settled.json: the token refused after the settle’s refetch (preferences 401, the forced get 403) keeps the entry', async () => {
+    checkWorld({ pending: pendingOf(due()), outcome: recorded(1) });
+    const moved = AFTER();
+    moved.Purchase.SyncToken = '5';
+    w.books['purchase/1001'] = moved;
+    w.books.preferences = { answer: { status: 401, body: '{}' } };
+    rig.stacks = stacksFake({ sequence: ['200-garden3d.json', '403.json'] });
+    const { call } = await start();
+    expect(await call()).toEqual(expected('stacks-auth-settled.json'));
+    expect(outcomes().map((o) => [o.result, o.note])).toEqual([['sent', 'edited-since']]);
+  });
+
+  it('unknown.json (A1.6 in process): a due refetch answering 500 stays unknown; no entry, no outcome asked', async () => {
+    checkWorld({ pending: pendingOf(due()) });
+    w.books['purchase/1001'] = [fail500, fixture('fetched/purchase-1001.json')];
+    const { call } = await start();
+    expect(await call()).toEqual(UNKNOWN);
+    expect(outcomes()).toEqual([]);
+    expect(refetches('1001')).toBe(2);
+  });
+});
+
+describe('A1.8-A1.12, A1.2b, A2.13: settling in process', () => {
+  it('A1.8: six due → five refetches and five entries; the sixth never fetched', async () => {
+    const ids = ['7000', '7001', '7002', '7003', '7004', '7005'];
+    checkWorld({ pending: pendingOf(...ids.map((id) => due({ id, outcome: null }))), outcome: recorded(5) });
+    const { call } = await start();
+    expect(await call()).toEqual(okWith(ids.slice(0, 5).map((id) => ({ receipt: keyOf(id), outcome: 'unsettled', notes: ['deleted'] }))));
+    expect(ids.map(refetches)).toEqual([1, 1, 1, 1, 1, 0]);
+    expect(outcomes()).toHaveLength(5);
+  });
+
+  it.each([
+    [599_999, 'waits: no entry, no outcome, no refetch, not write:unknown', expected('ok.json'), 0],
+    [600_000, 'is settled', okWith([{ receipt: keyOf('9001'), outcome: 'unsettled', notes: ['deleted'] }]), 1],
+  ] as const)('A1.9: an attempt %d ms old %s', async (age, _label, answer, fetched) => {
+    checkWorld({ pending: pendingOf(due({ id: '9001', outcome: null, at: new Date(STAMP_NOW - age).toISOString() })), outcome: recorded(1) });
+    const { call } = await start();
+    expect(await call()).toEqual(answer);
+    expect(refetches('9001')).toBe(fetched);
+    expect(outcomes()).toHaveLength(fetched);
+  });
+
+  it('A1.10: the first outcome not recorded → both entries, the second still settled, write:receipt-failed (settle) with both lines', async () => {
+    checkWorld({ pending: pendingOf(due({ id: '9001' }), due({ id: '9002' })), outcome: [NOT_RECORDED, RECORDED] });
+    const { call } = await start();
+    expect(await call()).toEqual(withSettled(RECEIPT_SETTLE, `${keyOf('9001')} unsettled deleted`, `${keyOf('9002')} unsettled deleted`));
+    expect(outcomes().map((o) => o.key)).toEqual([keyOf('9001'), keyOf('9002')]);
+  });
+
+  const otherCompany = (): Json => JSON.parse(JSON.stringify(due({ id: '9001' })).split('garden3d').join('usb-club'));
+  const sentLatest = (): Json => {
+    const e = due({ id: '9001' });
+    Object.assign(e.outcome, { result: 'sent', sync_token_after: '4' });
+    return e;
+  };
+  const keyUnlike = (): Json => ({ ...due({ id: '9001' }), key: keyOf('9001', '3', 2) });
+  it.each([
+    ['{ ok: false }', [{ answer: { ok: false } }]],
+    ['a killed command', [{ misbehave: 'exit 1' }]],
+    ['no JSON', [{ misbehave: 'no-json' }]],
+    ['an extra key', [{ answer: { ok: true, intents: [due({ id: '9001' })], x: 1 } }]],
+    ['an entry of another company', pendingOf(otherCompany())],
+    ['an entry whose outcome is sent', pendingOf(sentLatest())],
+    ['a key unlike its intent’s', pendingOf(keyUnlike())],
+    ['two entries with one key (D12)', pendingOf(due({ id: '9001' }), due({ id: '9001' }))],
+  ])('A1.11: pending with %s → write:receipt-failed (pending), no refetch, no outcome', async (_label, pending) => {
+    checkWorld({ pending });
+    const { call } = await start();
+    expect(await call()).toEqual(RECEIPT_PENDING);
+    expect(refetches('9001')).toBe(0);
+    expect(outcomes()).toEqual([]);
+  });
+
+  it('A1.12: a settled sent-diff deletes the switch: write:disabled with its line', async () => {
+    checkWorld({ pending: pendingOf(due()), outcome: recorded(1) });
+    const diff = AFTER();
+    diff.Purchase.TotalAmt = 121;
+    w.books['purchase/1001'] = diff;
+    const { call } = await start();
+    expect(existsSync(w.switchPath)).toBe(true);
+    expect(await call()).toEqual(withSettled(expected('disabled.json'), `${K1001} sent-diff`));
+    expect(existsSync(w.switchPath)).toBe(false);
+    expect(outcomes().map((o) => [o.result, o.diff])).toEqual([['sent-diff', ['TotalAmt']]]);
+  });
+
+  it('A1.2b: two due attempts on one SyncToken: the older sent from the one refetch, the newer failed with none (D13)', async () => {
+    checkWorld({ pending: pendingOf(due({ n: 1 }), due({ n: 2 })), outcome: recorded(2) });
+    w.books['purchase/1001'] = AFTER();
+    const { call } = await start();
+    expect(await call()).toEqual(okWith([
+      { receipt: keyOf('1001', '3', 1), outcome: 'sent', notes: [] },
+      { receipt: keyOf('1001', '3', 2), outcome: 'failed', notes: [] },
+    ]));
+    expect(outcomes().map((o) => [o.key, o.result])).toEqual([
+      [keyOf('1001', '3', 1), 'sent'],
+      [keyOf('1001', '3', 2), 'failed'],
+    ]);
+    // One refetch, then the subject's own fetch.
+    expect(refetches('1001')).toBe(2);
+  });
+
+  it('A1.2b: D13 acts on settle’s answer when its outcome wasn’t recorded too', async () => {
+    checkWorld({ pending: pendingOf(due({ n: 1 }), due({ n: 2 })), outcome: [NOT_RECORDED, RECORDED] });
+    w.books['purchase/1001'] = AFTER();
+    const { call } = await start();
+    expect(await call()).toEqual(withSettled(RECEIPT_SETTLE, `${keyOf('1001', '3', 1)} sent`, `${keyOf('1001', '3', 2)} failed`));
+    expect(refetches('1001')).toBe(2);
+  });
+
+  it('A1.2b: the older settling unsettled (moved without the after values) leaves the newer refetched and settled by itself', async () => {
+    checkWorld({ pending: pendingOf(due({ n: 1 }), due({ n: 2 })), outcome: recorded(2) });
+    const moved = fixture('fetched/purchase-1001.json');
+    moved.Purchase.SyncToken = '4';
+    w.books['purchase/1001'] = moved;
+    const { call } = await start();
+    expect(await call()).toEqual(okWith([
+      { receipt: keyOf('1001', '3', 1), outcome: 'unsettled', notes: [] },
+      { receipt: keyOf('1001', '3', 2), outcome: 'unsettled', notes: [] },
+    ]));
+    expect(outcomes().map((o) => [o.key, o.result])).toEqual([
+      [keyOf('1001', '3', 1), 'unsettled'],
+      [keyOf('1001', '3', 2), 'unsettled'],
+    ]);
+    // Two refetches, then the subject's own fetch.
+    expect(refetches('1001')).toBe(3);
+  });
+
+  it('A1.2 in process: superseded_ahead 0 → failed with no refetch before the subject’s own fetch', async () => {
+    checkWorld({ pending: pendingOf(due({ ahead: 0 })), outcome: recorded(1) });
+    const { call } = await start();
+    expect(await call()).toEqual(okWith([{ receipt: K1001, outcome: 'failed', notes: [] }]));
+    expect(refetches('1001')).toBe(1);
+  });
+
+  it('A2.13: after one settle, a dry seam that throws → fork-error with 286’s text and that settled line (D7)', async () => {
+    checkWorld({ pending: pendingOf(due({ id: '9001' })), outcome: recorded(1) });
+    const { call } = await start({
+      dry: (() => {
+        throw new Error('seam');
+      }) as any,
+    });
+    expect(await call()).toEqual(withSettled(FORK, `${keyOf('9001')} unsettled deleted`));
+  });
+
+  it('settle false: no pending, no refetch, no outcome; ping still asked', async () => {
+    checkWorld({ pending: pendingOf(due({ id: '9001' })), outcome: recorded(1) });
+    const { call } = await start();
+    expect(await call({ settle: false })).toEqual(expected('ok.json'));
+    expect(cmds()).toEqual(['ping']);
+    expect(refetches('9001')).toBe(0);
+  });
+
+  it('D3: a prepare that fails makes the refetch failed (row 11 kept) and answers its reason at row 1 when preferences need it', async () => {
+    checkWorld({ pending: pendingOf(due({ id: '9001' })) });
+    w.books[`companyinfo/${REALM}`] = fail500;
+    const { call } = await start();
+    expect(text(await call())).toMatch(/^reason: http-500\n/);
+    expect(rig.qbo()).toEqual([`GET companyinfo/${REALM}`]);
+    expect(cmds()).toEqual(['pending']);
+  });
+});
+
+/** Row 2 by the settle (its outcome not recorded) and row 11 (a due refetch failing), each on attempt 9002, apart from the subject. */
+const SETTLE_ROWS = {
+  '2 pending': { opts: { pending: [{ answer: { ok: false } }] }, answer: RECEIPT_PENDING },
+  '2 settle': { opts: { pending: pendingOf(due({ id: '9002' })), outcome: [NOT_RECORDED] }, answer: withSettled(RECEIPT_SETTLE, `${keyOf('9002')} unsettled deleted`) },
+  '11': { opts: { pending: pendingOf(due({ id: '9002' })) }, answer: UNKNOWN, make: (x: World) => void (x.books['purchase/9002'] = fail500) },
+} as Record<string, { opts: Parameters<typeof checkWorld>[0]; answer: Json; make?: (x: World) => void }>;
+
+describe('A2.9 and A2.10: the settle rows', () => {
+  it.each(Object.keys(SETTLE_ROWS))('the switch absent with row %s failing → that row', async (name) => {
+    const r = SETTLE_ROWS[name];
+    checkWorld({ ...r.opts, switchOn: false });
+    r.make?.(w);
+    const { call } = await start();
+    expect(await call()).toEqual(r.answer);
+  });
+  it('1+2: preferences 500 with pending failing → http-500', async () => {
+    checkWorld({ pending: [{ answer: { ok: false } }] });
+    w.books.preferences = fail500;
+    const { call } = await start();
+    expect(await call()).toEqual(HTTP_500);
+  });
+  it('2+11 (the settle’s outcome failing and another attempt staying) → receipt-failed', async () => {
+    checkWorld({ pending: pendingOf(due({ id: '9001' }), due({ id: '9002' })), outcome: [NOT_RECORDED] });
+    w.books['purchase/9002'] = fail500;
+    const { call } = await start();
+    expect(await call()).toEqual(withSettled(RECEIPT_SETTLE, `${keyOf('9001')} unsettled deleted`));
+  });
+  it('4+11: the close date and an attempt staying → closed', async () => {
+    checkWorld({ pending: pendingOf(due({ id: '9002' })) });
+    w.books['purchase/9002'] = fail500;
+    ROWS['4'](w);
+    const { call } = await start();
+    expect(await call()).toEqual(ROW_ANSWER['4']);
+  });
+  it.each(Object.keys(FRESH))('%s with 11 → that row', async (name) => {
+    checkWorld({ pending: pendingOf(due({ id: '9002' })) });
+    w.books['purchase/9002'] = fail500;
+    const kit = FRESH[name].make(w) ?? {};
+    const { call } = await start(kit);
+    expect(await call()).toEqual(answerOf(name));
+  });
+  it('11+12: an attempt staying with the switch absent → write:unknown', async () => {
+    checkWorld({ pending: pendingOf(due({ id: '9002' })), switchOn: false });
+    w.books['purchase/9002'] = fail500;
+    const { call } = await start();
+    expect(await call()).toEqual(UNKNOWN);
   });
 });
 
