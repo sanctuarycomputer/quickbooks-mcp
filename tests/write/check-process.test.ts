@@ -1,7 +1,8 @@
 // Sanctuary Computer (quickbooks-mcp-298): the spawned rig itself (spec D9, plan Task 2's smoke): a fresh write server process under the
 // no-network and stub-books preloads lists the five tools, and answers a whole categorize call (the Stacks token GET, the QuickBooks GETs
 // and the POST through the preload under the real guard and backstop, and 294's scripted receipt command run from the spawned server) with
-// qbo_categorize_purchase/sent.json's result; nothing reaches a socket.
+// qbo_categorize_purchase/sent.json's result; nothing reaches a socket. The write check runs there too, asking the ledger fake `ping`
+// (an empty ledger): `ok` with the switch present, `write:disabled` with it absent.
 import { afterEach, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
@@ -11,6 +12,7 @@ import { companyInfos, fakePath, REALMS } from '../helpers/server.js';
 import { WRITE_TOOLS } from '../../src/allowlist.js';
 import { qboOf, runInProcess, type Books } from './check-process.js';
 import { byId, fixture } from './derive.js';
+import { ledgerFake } from './receipt-ledger.js';
 import { receiptFake } from './receipt-fake.js';
 import { NOTION_KEY } from './write-rig.js';
 
@@ -79,6 +81,69 @@ describe('the spawned write server (D9)', () => {
     ]);
     expect(fake.requests().map((q: any) => q.cmd)).toEqual(['intent', 'outcome']);
     expect(r.stdout).not.toContain('network-reached');
+  });
+
+  it.each([
+    [true, 'ok.json'],
+    [false, 'disabled.json'],
+  ])('the write check in a spawned server, switch present %s, the ledger fake run from it → %s', async (switchOn, file) => {
+    const w = disk(switchOn);
+    const fake = ledgerFake();
+    const b = books();
+    b.qbo['query:Purchase'] = fixture('query/purchase-newest-20.json');
+    const r = await runInProcess({
+      env: { QBO_WRITE_RECEIPT_CMD: fake.cmd, QBO_WRITE_SWITCH: w.switchPath, QBO_WRITE_LEDGER: fake.ledger, QBO_WRITE_SWEEP_STAMP: w.stampPath },
+      books: b,
+      tool: 'qbo_write_check',
+      args: json('tool-calls/qbo_write_check.json'),
+    });
+    const { isError, content } = json(`tool-results/qbo_write_check/${file}`);
+    expect(r.result).toEqual(isError === undefined ? { content } : { content, isError });
+    expect(r.calls.filter((c) => c.hostname === 'quickbooks.api.intuit.com').map(qboOf)).toEqual([
+      `GET companyinfo/${REALMS.garden3d}`,
+      'GET preferences',
+      'GET query:Purchase',
+      'GET purchase/1001',
+      'GET preferences',
+      'GET account/77',
+      'GET account/84',
+      'GET class/12',
+    ]);
+    expect(r.calls.some((c) => c.method === 'POST')).toBe(false);
+    expect(fake.requests()).toEqual([{ cmd: 'ping' }]);
+    expect(r.stdout).not.toContain('network-reached');
+  });
+
+  it('the books: a list is taken in turn and a whole answer given as it is (the second preferences read answers 500 → http-500)', async () => {
+    const w = disk();
+    const fake = ledgerFake();
+    const b = books();
+    b.qbo['query:Purchase'] = fixture('query/purchase-newest-20.json');
+    b.qbo.preferences = [b.qbo.preferences, { answer: { status: 500, body: '{}' } }];
+    const r = await runInProcess({
+      env: { QBO_WRITE_RECEIPT_CMD: fake.cmd, QBO_WRITE_SWITCH: w.switchPath, QBO_WRITE_LEDGER: fake.ledger, QBO_WRITE_SWEEP_STAMP: w.stampPath },
+      books: b,
+      tool: 'qbo_write_check',
+      args: json('tool-calls/qbo_write_check.json'),
+    });
+    expect(r.result).toEqual({ isError: true, content: [{ type: 'text', text: 'reason: http-500\n\nQuickBooks answered 500.' }] });
+    expect(r.calls.filter((c) => c.path.includes('/preferences')).map((c) => c.status)).toEqual([200, 500]);
+  });
+
+  it('the books’ stacks entry answers the token GET (403 → stacks-auth); killWhen ends a server with SIGKILL', async () => {
+    const w = disk();
+    const fake = ledgerFake();
+    const denied = json('stacks-token/403.json');
+    const r = await runInProcess({
+      env: { QBO_WRITE_RECEIPT_CMD: fake.cmd, QBO_WRITE_SWITCH: w.switchPath, QBO_WRITE_LEDGER: fake.ledger, QBO_WRITE_SWEEP_STAMP: w.stampPath },
+      books: { ...books(), stacks: { garden3d: { answer: { status: denied.status, headers: denied.headers, body: denied.body } } } },
+      tool: 'qbo_write_check',
+      args: json('tool-calls/qbo_write_check.json'),
+    });
+    expect(r.result).toEqual({ isError: true, content: [{ type: 'text', text: "reason: stacks-auth\n\nStacks refused the server's key." }] });
+    expect(r.calls.map((c) => c.hostname)).toEqual(['127.0.0.1']);
+    const killed = await runInProcess({ env: {}, books: books(), tool: 'qbo_write_check', args: json('tool-calls/qbo_write_check.json'), killWhen: () => true });
+    expect([killed.killedBy, killed.result]).toEqual(['killWhen', undefined]);
   });
 
   it('with no books for a path, the server answers QuickBooks’ 404 as a refusal of its own; nothing reaches a socket', async () => {

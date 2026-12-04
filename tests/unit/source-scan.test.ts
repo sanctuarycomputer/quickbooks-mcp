@@ -1,6 +1,7 @@
 // Sanctuary Computer (quickbooks-mcp-286): the source scans, read from each module's syntax tree (comments never count).
 // A1.7: no refresh material and no disk write on the token path. A3.3: no reader of company identity but the call
 // store, no module-level current company. A6.1's source half: `process.env` only where the spec names it.
+// Changed by Sanctuary Computer (quickbooks-mcp-298): write-check.ts's reads of the call, each commented.
 import { describe, it, expect } from '@jest/globals';
 import fs from 'fs';
 import path from 'path';
@@ -239,6 +240,8 @@ describe('A3.3: the call store is the only holder and reader of company identity
       'src/write/pre-send.ts: currentCall()', // the pre-send check's call, whose failure it reads
       'src/write/pre-send.ts: call.company', // compared with the input's company, which must be the call's
       'src/write/results.ts: change.company', // the change item's company, the call's as the change flow gives it, written into the success
+      'src/write/write-check.ts: currentCall()', // thisCall(): the current call, read by each step below (298)
+      'src/write/write-check.ts: thisCall().company', // decideDry's company callback: the call's, read when asked (D5)
     ]);
   });
 

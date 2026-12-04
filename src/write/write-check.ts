@@ -1,0 +1,181 @@
+// Sanctuary Computer (quickbooks-mcp-298): `qbo_write_check`, contract 1.2 §19 (docs/contracts/quickbooks.md in Stacksbot): every pre-send
+// rule, sent nowhere. In one call: the call prepared when it first needs QuickBooks (spec D3); the preferences (`write:closed` when the close
+// date isn't a date); the subject, the newest Purchase of the 20 newest that passes `type`, `closed` and *subject line*, else the newest
+// such Bill also passing `stacks-bill` (D4); 293's preSend in `dry` mode on it; the guard's dry decision on its body (D5); `ping`; the sweep
+// stamp; the switch file. Each failure is kept by its precedence row and the lowest row answers; a row-1 failure ends the run (D8). It never
+// posts, registers a capability, or asks the receipt command for an intent or a lookup. Any throw answers `fork-error` (D7).
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+import { currentCall, runInCall, type CallStore, type Failure } from "../clients/call-context.js";
+import type { GuardContext } from "../clients/guard-decide.js";
+import type { WriteRuntime, WriteToolDefinition } from "../helpers/register-tool.js";
+import { pingOk } from "./answers.js";
+import { fetchPreferences, fetchQuery, updateUrl, type Answer, type QueryEntity, type UpdateEntity } from "./client.js";
+import type { Transaction } from "./compare.js";
+import type { WriteKit } from "./kit.js";
+import { preSend, type Refusal } from "./pre-send.js";
+import { runReceipt } from "./receipt-cmd.js";
+import { checkError, checkSuccess, checkText, forkReason, writeError, type SettledEntry } from "./results.js";
+import { isRecord, prop, ruleClosed, ruleStacksBill, ruleSubjectLine, ruleType } from "./rules.js";
+import { sweepRow } from "./sweep.js";
+import type { Switch } from "./switch.js";
+
+export const writeCheckParams = z.strictObject({ settle: z.boolean().default(true) });
+
+/** What the write check uses of its server: the switch and the kit, and the guard's context as write mode's rules last kept it (D5). */
+export type CheckTools = { readonly sw: Switch; readonly kit: WriteKit; readonly guard: () => GuardContext | undefined };
+
+const FORK_ERROR: Failure = Object.freeze({ reason: "fork-error" });
+const JSON_HEADERS = Object.freeze({ "Content-Type": "application/json", Accept: "application/json" });
+
+/** The current call: the handler runs every step inside runInCall, so there is one. */
+const thisCall = (): CallStore => currentCall() as CallStore;
+
+/** A row-1 failure: it ends the run with its answer (D8). */
+class RowOne extends Error {
+  constructor(readonly result: CallToolResult) {
+    super("row 1");
+  }
+}
+
+/** A `write:` refusal with §4's text for its case (`""` for a reason with one). */
+const refusal = (reason: string, kase = ""): CallToolResult => writeError(reason, {}, checkText(reason, kase));
+
+/** Each `write:` reason preSend gives in `dry` mode, by its precedence row (§19 rows 5-9; row 6's four in the table's order). */
+const PRE_SEND_ROWS: Readonly<Record<string, number>> = Object.freeze({
+  "write:not-found": 5,
+  "write:type": 6,
+  "write:stacks-bill": 6,
+  "write:closed": 6,
+  "write:line": 6,
+  "write:account": 7,
+  "write:class": 8,
+  "write:diff": 9,
+});
+/** The rules whose case picks one of §4's texts; every other `write:` reason has one. */
+const CASED: readonly string[] = ["write:closed", "write:line"];
+
+/**
+ * One read's body, as preSend reads one (D4): a request that fails or answers outside 2xx is the call's recorded 1.0 failure, a 2xx that
+ * isn't a JSON object without a Fault is fork-error. Each is row 1. 286's transport records a failure for every request that throws or
+ * answers outside 2xx (qbo-transport.ts onError); were one ever missing, forkReason would throw and D7 answer the same fork-error.
+ */
+async function readBody(get: () => Promise<Answer>): Promise<Record<string, unknown>> {
+  const failed = (): never => {
+    throw new RowOne(forkReason(thisCall().failure as Failure));
+  };
+  let answer: Answer;
+  try {
+    answer = await get();
+  } catch {
+    return failed();
+  }
+  if (answer.status < 200 || answer.status > 299) return failed();
+  if (!isRecord(answer.data) || Object.keys(answer.data).includes("Fault")) throw new RowOne(forkReason(FORK_ERROR));
+  return answer.data;
+}
+
+/** A query's rows: `QueryResponse` an object whose entity key is absent (no rows) or a list of objects; anything else is fork-error. */
+async function queryRows(entity: QueryEntity): Promise<Record<string, unknown>[]> {
+  const response = (await readBody(() => fetchQuery(entity))).QueryResponse;
+  if (!isRecord(response)) throw new RowOne(forkReason(FORK_ERROR));
+  const rows = response[entity];
+  if (rows === undefined) return [];
+  if (!Array.isArray(rows) || !rows.every(isRecord)) throw new RowOne(forkReason(FORK_ERROR));
+  return rows;
+}
+
+/** Step 3: the first row, in the answer's order, of the Purchases and then the Bills, that passes the subject's rules; null for none. */
+async function chooseSubject(prefs: Record<string, unknown>): Promise<{ entity: UpdateEntity; id: string } | null> {
+  for (const [key, entity] of [["Purchase", "purchase"], ["Bill", "bill"]] as const) {
+    for (const row of await queryRows(key)) {
+      const txn = row as Transaction;
+      if (ruleType(entity, { [key]: row }) !== null || ruleStacksBill(entity, txn) !== null) continue;
+      if (ruleClosed(txn, prefs) !== null || ruleSubjectLine(txn) !== null) continue;
+      // An `Id` that isn't one preSend refuses as fork-error, row 1.
+      return { entity, id: row.Id as string };
+    }
+  }
+  return null;
+}
+
+/**
+ * preSend's refusal by its row: a `write:` reason of rows 5-9 with §4's text (a case §4 lacks throws, D7), else a 1.0 reason (row 1), which
+ * 286's renderer answers as fork-error if it isn't one.
+ */
+function preSendFailure(pre: Refusal): { row: number; result: CallToolResult } {
+  const { ok: _ok, detail, ...failure } = pre;
+  const row = PRE_SEND_ROWS[failure.reason];
+  if (row === undefined) return { row: 1, result: forkReason(failure) };
+  return { row, result: refusal(failure.reason, CASED.includes(failure.reason) ? Object(detail).case : "") };
+}
+
+async function check(tools: CheckTools, company: string, runtime: WriteRuntime): Promise<CallToolResult> {
+  const { cfg } = runtime;
+  const { kit, sw } = tools;
+  // The run's settled entries, carried by every answer (§19). Task 4's settle fills it.
+  const entries: SettledEntry[] = [];
+  // Each failure with its row, in run order; the lowest row answers, and of one row the first in run order (a stable sort; §4: it names
+  // `write:receipt-failed`'s case).
+  const failed: Array<{ row: number; result: CallToolResult }> = [];
+  const fail = (row: number, result: CallToolResult): void => void failed.push({ row, result });
+  let subject: { entity: UpdateEntity; id: string } | null = null;
+  try {
+    try {
+      // The call is prepared once, when it first needs QuickBooks (D3).
+      const failure = await runtime.companies.prepareCall(company);
+      if (failure !== null) throw new RowOne(forkReason(failure));
+      // Step 2.
+      const prefs = prop((await readBody(fetchPreferences)).Preferences, "AccountingInfoPrefs");
+      if (!isRecord(prefs)) throw new RowOne(forkReason(FORK_ERROR));
+      // A close date present and not a date: ruleClosed's `unreadable`, which no date of a transaction can change.
+      if (ruleClosed({ TxnDate: "9999-12-31" } as Transaction, prefs) !== null) fail(4, refusal("write:closed", "unreadable"));
+      else {
+        // Steps 3 and 4.
+        subject = await chooseSubject(prefs);
+        if (subject !== null) await dryRun(tools, company, subject, fail);
+      }
+    } catch (e) {
+      if (!(e instanceof RowOne)) throw e;
+      return checkError(e.result, entries);
+    }
+    // Step 5.
+    if (!pingOk(await runReceipt(cfg, { cmd: "ping" }, { spawn: kit.spawn }))) fail(2, refusal("write:receipt-failed", "ping"));
+    const row = await sweepRow(cfg.sweepStamp, kit.wall);
+    if (row !== "pass") fail(3, refusal("write:sweep", row));
+    if (!(await sw.isOn(cfg.writeSwitch))) fail(12, refusal("write:disabled"));
+    const [first] = failed.sort((a, b) => a.row - b.row);
+    if (first !== undefined) return checkError(first.result, entries);
+    return checkSuccess(subject === null ? "no-expense" : null, entries);
+  } catch {
+    return checkError(forkReason(FORK_ERROR), entries);
+  }
+}
+
+/** Step 4: preSend in `dry` mode on the subject, then the guard's dry decision on its body (row 10). A row-1 failure throws. */
+async function dryRun(tools: CheckTools, company: string, subject: { entity: UpdateEntity; id: string }, fail: (row: number, result: CallToolResult) => void): Promise<void> {
+  const { kit } = tools;
+  const pre = await preSend({ company, entity: subject.entity, id: subject.id, mode: "dry" }, { buildBody: kit.buildBody, mono: kit.mono });
+  if (!pre.ok) {
+    const { row, result } = preSendFailure(pre);
+    if (row === 1) throw new RowOne(result);
+    return fail(row, result);
+  }
+  const context = tools.guard();
+  if (context === undefined) return fail(10, refusal("fork-error", "dry"));
+  // The call was prepared before preSend could pass: its realm is known.
+  const request = { method: "POST", url: updateUrl(thisCall().realm as string, subject.entity), headers: { ...JSON_HEADERS }, data: pre.checked.bodyText };
+  const decision = kit.dry(request, context, { company: () => thisCall().company });
+  if (decision.answer !== "allowed-with-capability") fail(10, refusal("fork-error", "dry"));
+}
+
+/** `qbo_write_check`, on its server's switch, kit and kept guard context. */
+export function writeCheckTool(tools: CheckTools): WriteToolDefinition<typeof writeCheckParams> {
+  return {
+    name: "qbo_write_check",
+    description: "Run the write path's checks for a company without changing anything (the daily check's dry run).",
+    schema: writeCheckParams,
+    // The call is opened at once and prepared when it first needs QuickBooks (D3).
+    handler: ({ company }, runtime) => runInCall(company, () => check(tools, company, runtime)),
+  };
+}

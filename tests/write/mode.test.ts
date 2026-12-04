@@ -1,11 +1,11 @@
 // Sanctuary Computer (quickbooks-mcp-293): write mode's start, its tools and its stubs in process (A1.1-A1.4, A1.6, A3.10; contract §13).
 // The spawned entry's half is entry.test.ts.
+// Changed by Sanctuary Computer (quickbooks-mcp-298): the write check is built; the stub's answers leave, its schema and description stay.
 import { describe, expect, it, jest } from '@jest/globals';
 import { readFileSync } from 'fs';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { fakePath, NOW, testEnv } from '../helpers/server.js';
-import { readError } from '../helpers/result-grammar.js';
 import { COMPANIES_TOOL, READ_ALLOWLIST, REFUSED_KEYS, startWriteServer, WRITE_TOOLS, type WriteTool } from '../../src/allowlist.js';
 import { loadConfig } from '../../src/clients/config.js';
 import { createRuntime } from '../../src/clients/runtime.js';
@@ -23,12 +23,10 @@ const STUBS = ['qbo_categorize_purchase', 'qbo_categorize_bill', 'qbo_undo_chang
 /** A file's text with LF line ends, as a Windows checkout's CRLF would otherwise change what is matched. */
 const lf = (text: string): string => text.replace(/\r\n/g, '\n');
 const call = (name: string): Json => JSON.parse(readFileSync(fakePath(`tool-calls/${name}.json`), 'utf8'));
-const NOT_BUILT = { isError: true, content: [{ type: 'text', text: 'reason: fork-error\n\nThis tool is not built yet.' }] };
 // The two categorize tools (294 T7) and undo (T8) are built: with the rig's env (no stamp at /nowhere/stamp) each call answers write:sweep,
-// nothing sent; qbo_write_check alone is a stub.
+// nothing sent. The write check is built (298): with the rig's empty books it fails a read, and its own tests are write-check.test.ts.
 const SWEEP = { isError: true, content: [{ type: 'text', text: "reason: write:sweep\n\nThe job guard hasn't run clean in the last 20 minutes; writes are held." }] };
 const SIZE = { isError: true, content: [{ type: 'text', text: 'reason: write:size\n\nAt most 20 lines can be changed in one call.' }] };
-const answerOf = (name: string) => (name === 'qbo_write_check' ? NOT_BUILT : SWEEP);
 
 // First in the file: 291's guard has never started in this module registry.
 describe('before 291’s start', () => {
@@ -111,14 +109,10 @@ describe('the stubs (A1.2)', () => {
     ['qbo_categorize_purchase', 'qbo_categorize_purchase-clear-class'],
     ['qbo_categorize_bill', 'qbo_categorize_bill'],
     ['qbo_undo_change', 'qbo_undo_change'],
-    ['qbo_write_check', 'qbo_write_check'],
-    ['qbo_write_check', 'qbo_write_check-dry-run'],
-  ])('%s, called as %s: categorize and undo write:sweep (no stamp), the write check fork-error, not built yet; nothing is sent', async (name, file) => {
+  ])('%s, called as %s: categorize and undo write:sweep (no stamp); nothing is sent', async (name, file) => {
     const { client } = await rig.start();
     const result = await client.callTool({ name, arguments: call(file) });
-    expect(result).toEqual(answerOf(name));
-    // 286's reader knows the 1.0 reasons only; a write reason is checked whole above.
-    if (name === 'qbo_write_check') expect(readError(result)).toEqual({ reason: 'fork-error', free: 'This tool is not built yet.', warnings: [] });
+    expect(result).toEqual(SWEEP);
     expect(rig.net.calls).toEqual([]);
   });
 
@@ -141,8 +135,11 @@ describe('the stubs (A1.2)', () => {
   ];
   it.each(ACCEPTED)('takes %s', async (label, name, params) => {
     const { client } = await rig.start();
-    // Q4: the 21-line call answers write:size (size runs first), every other categorize call and undo write:sweep, the check the stub.
-    expect(await client.callTool({ name, arguments: { company: 'garden3d', params } })).toEqual(label.startsWith('21 lines') ? SIZE : answerOf(name));
+    // Q4: the 21-line call answers write:size (size runs first), every other categorize call and undo write:sweep; the check runs (298), so
+    // its answer is a tool result, not the SDK's input refusal.
+    const result: any = await client.callTool({ name, arguments: { company: 'garden3d', params } });
+    if (name === 'qbo_write_check') expect(result.content[0].text).not.toMatch(/^MCP error/);
+    else expect(result).toEqual(label.startsWith('21 lines') ? SIZE : SWEEP);
   });
 
   const REFUSED: Array<[string, string, Json]> = [
