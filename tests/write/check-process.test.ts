@@ -4,9 +4,11 @@
 // qbo_categorize_purchase/sent.json's result; nothing reaches a socket. The write check runs there too, asking the ledger fake `ping`
 // (an empty ledger): `ok` with the switch present, `write:disabled` with it absent.
 import { afterEach, beforeAll, describe, expect, it, jest } from '@jest/globals';
+import { spawnSync } from 'child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { pathToFileURL } from 'url';
 import { assertFreshBuild } from '../e2e/helpers.js';
 import { companyInfos, fakePath, REALMS } from '../helpers/server.js';
 import { WRITE_TOOLS } from '../../src/allowlist.js';
@@ -144,6 +146,36 @@ describe('the spawned write server (D9)', () => {
     expect(r.calls.map((c) => c.hostname)).toEqual(['127.0.0.1']);
     const killed = await runInProcess({ env: {}, books: books(), tool: 'qbo_write_check', args: json('tool-calls/qbo_write_check.json'), killWhen: () => true });
     expect([killed.killedBy, killed.result]).toEqual(['killWhen', undefined]);
+  });
+
+  it('the preload alone: a POST with no post entry answers 500; a host neither Stacks nor QuickBooks fails the request (TB7)', () => {
+    const w = disk();
+    const booksPath = join(w.dir, 'books.json');
+    const callsPath = join(w.dir, 'calls.jsonl');
+    writeFileSync(booksPath, JSON.stringify({ qbo: {} }));
+    writeFileSync(callsPath, '');
+    const probe = [
+      "import https from 'node:https';",
+      'const go = (o, body) => new Promise((r) => {',
+      "  const q = https.request(o, (res) => { res.resume(); res.on('end', () => r(res.statusCode)); });",
+      "  q.on('error', (e) => r(e.code));",
+      '  q.end(body);',
+      '});',
+      "const post = await go({ method: 'POST', hostname: 'quickbooks.api.intuit.com', path: '/v3/company/1/purchase' }, '{}');",
+      "const other = await go({ method: 'GET', hostname: 'example.invalid', path: '/api/qbo/access_token?enterprise=garden3d' });",
+      'process.stdout.write(JSON.stringify([post, other]));',
+    ].join('\n');
+    const preload = pathToFileURL(join(process.cwd(), 'tests', 'write', 'stub-books.mjs')).href;
+    const r = spawnSync(process.execPath, ['--import', preload, '--input-type=module', '-e', probe], {
+      env: { PATH: process.env.PATH ?? '', SystemRoot: process.env.SystemRoot, STACKS_QBO_URL: 'https://stacks.invalid', QBO_TEST_BOOKS: booksPath, QBO_TEST_CALLS: callsPath },
+      encoding: 'utf8',
+    });
+    expect([r.status, r.stdout]).toEqual([0, JSON.stringify([500, 'ECONNREFUSED'])]);
+    const logged = readFileSync(callsPath, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    expect(logged.map((c) => [c.method, c.hostname, c.status])).toEqual([
+      ['POST', 'quickbooks.api.intuit.com', 500],
+      ['GET', 'example.invalid', null],
+    ]);
   });
 
   it('with no books for a path, the server answers QuickBooks’ 404 as a refusal of its own; nothing reaches a socket', async () => {
