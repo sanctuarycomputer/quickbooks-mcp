@@ -702,15 +702,16 @@ describe('A1.8-A1.12, A1.2b, A2.13: settling in process', () => {
 
   const recent = (): { at: string } => ({ at: new Date(STAMP_NOW - 60_000).toISOString() });
   it.each([
-    ['another id at the same type and SyncToken (9003 at 3)', due({ id: '9003', n: 1 }), { receipt: keyOf('9003'), outcome: 'unsettled', notes: ['deleted'] }, 'purchase/9003'],
-    ['a bill with the same id and SyncToken (bill 1001 at 3)', due({ type: 'bill', n: 1 }), { receipt: 'quickbooks-write:garden3d:bill:1001:3:1', outcome: 'unsettled', notes: ['deleted'] }, 'bill/1001'],
-    ['the same transaction at another SyncToken (1001 at 2)', due({ token: '2', n: 1 }), { receipt: keyOf('1001', '2'), outcome: 'sent', notes: ['edited-since'] }, 'purchase/1001'],
-  ])('D13’s mark is the type, id and SyncToken: after 1001 at 3 settles sent, %s is refetched and settled by itself (TG1)', async (_label, other, entry, path) => {
+    ['another id at the same type and SyncToken (9003 at 3)', due({ id: '9003', n: 1 }), { receipt: keyOf('9003'), outcome: 'unsettled', notes: ['deleted'] }, 'purchase/9003', 1],
+    ['a bill with the same id and SyncToken (bill 1001 at 3)', due({ type: 'bill', n: 1 }), { receipt: 'quickbooks-write:garden3d:bill:1001:3:1', outcome: 'unsettled', notes: ['deleted'] }, 'bill/1001', 1],
+    ['the same transaction at another SyncToken (1001 at 2)', due({ token: '2', n: 1 }), { receipt: keyOf('1001', '2'), outcome: 'sent', notes: ['edited-since'] }, 'purchase/1001', 3],
+  ] as const)('D13’s mark is the type, id and SyncToken: after 1001 at 3 settles sent, %s is refetched and settled by itself (TG1)', async (_label, other, entry, path, gets) => {
     checkWorld({ pending: pendingOf(due({ n: 1 }), other), outcome: recorded(2) });
     w.books['purchase/1001'] = AFTER();
     const { call } = await start();
     expect(await call()).toEqual(okWith([{ receipt: K1001, outcome: 'sent', notes: [] }, entry]));
-    expect(rig.qbo().filter((q) => q === `GET ${path}`).length).toBeGreaterThanOrEqual(1);
+    // Its own refetch (with 1001's refetch and the subject's fetch when it is purchase 1001: task-4-2 TH1).
+    expect(rig.qbo().filter((q) => q === `GET ${path}`).length).toBe(gets);
   });
 
   it('D13 after a settled sent-diff: the newer on that SyncToken failed with no refetch (TG2)', async () => {
