@@ -1,11 +1,11 @@
 // Sanctuary Computer (quickbooks-mcp-294): spec A2.10 at the reader, contract §19 Sweep reader, row by row, from 292's sweep-stamp/ files
 // (copied whole, tests/fakes/manifest.json) and stamps derived from clean.json, at wall 2026-11-18T15:00:00.000Z.
 import { afterAll, describe, expect, it, jest } from '@jest/globals';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
-import { readSweep } from '../../src/write/sweep.js';
+import { readSweep, sweepRow } from '../../src/write/sweep.js';
 
 const STAMPS = join(dirname(fileURLToPath(import.meta.url)), '..', 'fakes', 'sweep-stamp');
 const NOW = Date.parse('2026-11-18T15:00:00.000Z');
@@ -134,5 +134,53 @@ describe('readSweep: step 2, the shape, each case decided by its rule alone (der
   });
   it('a key inherited, not own, is not there: __proto__ JSON key is an extra key', async () => {
     expect(await readSweep(file('{"v":1,"at":"2026-11-18T14:50:00.000Z","clean":true,"jobs":7,"__proto__":{}}'), wall)).toBe(false);
+  });
+});
+
+// Changed by Sanctuary Computer (quickbooks-mcp-298): sweepRow, the reader's first failing row (spec D6), for the write check's texts.
+describe('sweepRow: the first failing row, in the Sweep reader’s order (D6)', () => {
+  it.each([
+    ['clean.json', 'pass'],
+    ['boundary-20m.json', 'pass'],
+    ['boundary-60s.json', 'pass'],
+    ['stale.json', 'stale'],
+    ['unclean.json', 'unclean'],
+    ['malformed.json', 'shape'],
+    ['negative-jobs.json', 'shape'],
+    ['reason-with-clean.json', 'shape'],
+    ['bad-at.json', 'shape'],
+    ['bad-at-no-millis.json', 'shape'],
+    ['v2.json', 'version'],
+    ['future.json', 'future'],
+    ['future-60001ms.json', 'future'],
+  ])('%s gives %s', async (name, row) => {
+    expect(await sweepRow(fixture(name), wall)).toBe(row);
+  });
+  it('a missing file is missing; a directory at the path is missing; text that isn’t JSON is shape', async () => {
+    expect(await sweepRow(join(DIR, 'nowhere.json'), wall)).toBe('missing');
+    const dir = join(DIR, 'a-dir');
+    mkdirSync(dir, { recursive: true });
+    expect(await sweepRow(dir, wall)).toBe('missing');
+    expect(await sweepRow(file('{not json'), wall)).toBe('shape');
+  });
+  it('a clock that isn’t a finite number is clock, after unclean (readSweep tests it last)', async () => {
+    expect(await sweepRow(fixture('clean.json'), () => NaN)).toBe('clock');
+    // In the reader's order an infinite clock fails a row before it: +Infinity is stale, -Infinity future.
+    expect(await sweepRow(fixture('clean.json'), () => Infinity)).toBe('stale');
+    expect(await sweepRow(fixture('clean.json'), () => -Infinity)).toBe('future');
+    expect(await sweepRow(fixture('unclean.json'), () => NaN)).toBe('unclean');
+  });
+  it('version before future, future before unclean, unclean before stale', async () => {
+    expect(await sweepRow(derived({ v: 2, at: '2026-11-18T16:00:00.000Z' }), wall)).toBe('version');
+    expect(await sweepRow(derived({ clean: false, reason: 'x', at: '2026-11-18T16:00:00.000Z' }), wall)).toBe('future');
+    expect(await sweepRow(derived({ clean: false, reason: 'x', at: '2026-11-18T14:00:00.000Z' }), wall)).toBe('unclean');
+  });
+  it('shape before version: a stamp off its shape and of another version is shape (task-1-1 TA2)', async () => {
+    expect(await sweepRow(derived({ v: 2, clean: 'yes' }), wall)).toBe('shape');
+    expect(await sweepRow(derived({ v: 2 }, ['jobs']), wall)).toBe('shape');
+  });
+  it('readSweep is sweepRow’s pass, for every fixture', async () => {
+    for (const name of readdirSync(STAMPS).filter((n) => n.endsWith('.json')))
+      expect([name, await readSweep(fixture(name), wall)]).toEqual([name, (await sweepRow(fixture(name), wall)) === 'pass']);
   });
 });

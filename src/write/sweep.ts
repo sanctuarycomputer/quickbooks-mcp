@@ -28,19 +28,40 @@ export function isIsoAt(at: unknown): at is string {
   return !Number.isNaN(t) && new Date(t).toISOString() === at;
 }
 
+/** The Sweep reader's rows (spec D6): its first failing row, or `pass` (step 7). `clock` is a wall clock that isn't a finite number. */
+export type SweepRow = "missing" | "shape" | "version" | "future" | "unclean" | "stale" | "clock" | "pass";
+
 /** The Sweep reader at `wall()`: true only when the stamp at `path` is clean and fresh. */
 export async function readSweep(path: string, wall: () => number): Promise<boolean> {
   try {
-    const stamp: unknown = JSON.parse(await readFile(path, "utf8"));
-    if (!shapeOk(stamp)) return false;
-    if (stamp.v !== 1) return false;
-    const now = wall();
-    const t = Date.parse(stamp.at);
-    if (t - now > FUTURE_MS) return false;
-    if (!stamp.clean) return false;
-    if (now - t > STALE_MS) return false;
-    return Number.isFinite(now);
+    return (await sweepRow(path, wall)) === "pass";
   } catch {
     return false;
   }
+}
+
+// Changed by Sanctuary Computer (quickbooks-mcp-298): the first failing row, in the reader's order, for the write check's texts (spec D6);
+// readSweep is its pass, its answers unchanged.
+/** The Sweep reader's first failing row at `wall()`, or `pass`: a file that can't be read is `missing`, text that isn't JSON `shape`. */
+export async function sweepRow(path: string, wall: () => number): Promise<SweepRow> {
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch {
+    return "missing";
+  }
+  let stamp: unknown;
+  try {
+    stamp = JSON.parse(text);
+  } catch {
+    return "shape";
+  }
+  if (!shapeOk(stamp)) return "shape";
+  if (stamp.v !== 1) return "version";
+  const now = wall();
+  const t = Date.parse(stamp.at);
+  if (t - now > FUTURE_MS) return "future";
+  if (!stamp.clean) return "unclean";
+  if (now - t > STALE_MS) return "stale";
+  return Number.isFinite(now) ? "pass" : "clock";
 }

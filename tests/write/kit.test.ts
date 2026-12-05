@@ -1,11 +1,13 @@
 // Sanctuary Computer (quickbooks-mcp-294): the write kit, every write seam's one route (plan note m-20261127-041616786): each default is the
 // right thing (each clock follows only its own source), each given dep replaces only itself, and writeMode's registry runs on its mono.
+// Changed by Sanctuary Computer (quickbooks-mcp-298): the kit's sixth seam, `dry` (decideDry by default), in the key list and the seam walk.
 import { describe, expect, it, jest } from '@jest/globals';
 import fs from 'fs/promises';
 import { sha256Hex } from '../../src/write/canonical.js';
 import { createKit } from '../../src/write/kit.js';
 import { writeMode } from '../../src/write/mode.js';
 import { spawn } from '../../src/write/receipt-cmd.js';
+import { decideDry } from '../../src/write/guard-rules.js';
 import { buildBody } from '../../src/write/rules.js';
 import { sendRig } from './send-rig.js';
 
@@ -29,15 +31,17 @@ describe('createKit', () => {
     expect(kit.buildBody).toBe(buildBody);
     expect(kit.fs.stat).toBe(fs.stat);
     expect(kit.fs.unlink).toBe(fs.unlink);
+    expect(kit.dry).toBe(decideDry);
   });
 
-  it('each of the five, given, is the one the kit holds, and the others stay the defaults (task-3-1 TD2)', () => {
+  it('each of the six, given, is the one the kit holds, and the others stay the defaults (task-3-1 TD2)', () => {
     const given = {
       mono: () => 1,
       wall: () => 2,
       spawn: (() => undefined) as unknown as typeof spawn,
       buildBody: (() => ({})) as unknown as typeof buildBody,
       fs: { stat: fs.stat, unlink: fs.unlink },
+      dry: (() => ({})) as unknown as typeof decideDry,
     };
     for (const [key, value] of Object.entries(given)) {
       const kit = createKit({ [key]: value });
@@ -57,7 +61,7 @@ describe('createKit', () => {
     expect(kit.wall()).toBe(42);
     expect(Object.isFrozen(kit)).toBe(true);
     expect(Object.isFrozen(kit.fs)).toBe(true);
-    expect(Object.keys(kit).sort()).toEqual(['buildBody', 'fs', 'mono', 'spawn', 'wall']);
+    expect(Object.keys(kit).sort()).toEqual(['buildBody', 'dry', 'fs', 'mono', 'spawn', 'wall']);
   });
 });
 

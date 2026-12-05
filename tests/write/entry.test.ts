@@ -1,5 +1,7 @@
 // Sanctuary Computer (quickbooks-mcp-293): the built entry's modes in a process (A1.1, A1.3, A1.5, A1.6, G3), and what importing each
 // module under src/write does (G3, PB5, PC5). Every child runs dist/, so a build older than src fails at once.
+// Changed by Sanctuary Computer (quickbooks-mcp-298): the write check is built: write-check.js loads in place of stubs.js, and its call leaves
+// the first test (check-process.test.ts runs it in a spawned server).
 import { beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { spawn, spawnSync } from 'child_process';
 import fs from 'fs';
@@ -27,7 +29,9 @@ const HELLO = [
   JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
   rpc(2, 'tools/list', {}),
 ];
-const STUB_CALLS = ['qbo_categorize_purchase', 'qbo_categorize_bill', 'qbo_undo_change', 'qbo_write_check'].map((name, i) => rpc(3 + i, 'tools/call', { name, arguments: call(name) }));
+// The built write check spawns `pending`/`ping` and asks Stacks for a token, which no-network.mjs ends: its answer in a spawned server is
+// check-process.test.ts's (298).
+const STUB_CALLS = ['qbo_categorize_purchase', 'qbo_categorize_bill', 'qbo_undo_change'].map((name, i) => rpc(3 + i, 'tools/call', { name, arguments: call(name) }));
 
 type Run = { code: number | null; killed: boolean; stdout: string; stderr: string };
 /** Runs the entry under the preloads, with the five keys and `env` (an undefined one left out), writes the lines, and kills it once `done` says so, or after the limit. */
@@ -64,14 +68,13 @@ const answered = (id: number) => (r: Run) => r.stdout.includes('\n') && lines(r.
 const sent = (r: Run) => ['request', 'socket', 'child'].flatMap((kind) => records(r, kind));
 
 describe('the write server (A1.1, G3)', () => {
-  it('loads write/mode.js, lists the five tools, and neither its start nor its stubs send anything or start a process', async () => {
-    const r = await run(RECORD, WRITE, [...HELLO, ...STUB_CALLS], (x) => [3, 4, 5, 6].every((id) => answered(id)(x)));
+  it('loads write/mode.js, lists the five tools, and neither its start nor categorize and undo (at the sweep) send anything or start a process', async () => {
+    const r = await run(RECORD, WRITE, [...HELLO, ...STUB_CALLS], (x) => [3, 4, 5].every((id) => answered(id)(x)));
     expect(answer(r, 2).tools.map((t: any) => t.name).sort()).toEqual([...WRITE_TOOLS].sort());
-    // The two categorize tools (294 T7) and undo (T8) answer write:sweep (no stamp at the rig's path); the check is still a stub.
+    // The two categorize tools (294 T7) and undo (T8) answer write:sweep (no stamp at the rig's path).
     const sweep = { isError: true, content: [{ type: 'text', text: "reason: write:sweep\n\nThe job guard hasn't run clean in the last 20 minutes; writes are held." }] };
     for (const id of [3, 4, 5]) expect(answer(r, id)).toEqual(sweep);
-    for (const id of [6]) expect(answer(r, id)).toEqual({ isError: true, content: [{ type: 'text', text: 'reason: fork-error\n\nThis tool is not built yet.' }] });
-    expect(records(r, 'load')).toEqual(expect.arrayContaining(['index.js', 'write/mode.js', 'write/capability.js', 'write/guard-rules.js', 'write/stubs.js', 'write/kit.js', 'write/receipt-cmd.js']));
+    expect(records(r, 'load')).toEqual(expect.arrayContaining(['index.js', 'write/mode.js', 'write/capability.js', 'write/guard-rules.js', 'write/write-check.js', 'write/kit.js', 'write/receipt-cmd.js']));
     expect(records(r, 'tool').sort()).toEqual([...WRITE_TOOLS].sort());
     expect(sent(r)).toEqual([]);
     expect(r.stdout).not.toContain('network-reached');
@@ -190,7 +193,7 @@ describe('importing a module under src/write does nothing (G3)', () => {
   }
 
   it('the walk finds the modules, and what they load that ships already', () => {
-    expect(MODULES).toEqual(expect.arrayContaining(['mode.js', 'stubs.js', 'capability.js', 'client.js', 'guard-rules.js', 'pre-send.js', 'compare.js']));
+    expect(MODULES).toEqual(expect.arrayContaining(['mode.js', 'write-check.js', 'capability.js', 'client.js', 'guard-rules.js', 'pre-send.js', 'compare.js']));
     expect(baseline()).toEqual(expect.arrayContaining(['zod', href(path.join(ROOT, 'dist', 'http-guard.js'))]));
     expect(baseline().filter((b) => b.includes('/dist/write/'))).toEqual([]);
   });

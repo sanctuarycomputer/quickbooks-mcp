@@ -191,3 +191,30 @@ export function outcomeRecorded(answer: unknown): "notion" | "ledger" | "none" {
 export function isMoved(sent: string, got: unknown): boolean {
   return ID.test(sent) && isString(got) && ID.test(got) && BigInt(got) > BigInt(sent);
 }
+
+// Changed by Sanctuary Computer (quickbooks-mcp-298): the write check's two readers (spec D1, D12; contract 1.2 §20 `pending`, `ping`).
+
+/**
+ * The pending answer (D1), asked in `company`'s call: exactly `{ ok: true, intents }`, each entry exactly a lookup's five keys that
+ * `lookupOk` reads ok for its own `key` and `company`, its latest outcome null or `unknown`, and no two entries with one key (D12); else
+ * null. A valid list is returned whole, oldest first, as the command gave it: the caller takes the first 5.
+ */
+export function pendingOk(answer: unknown, company: string): Lookup[] | null {
+  if (!isRecord(answer) || !keysAre(answer, "ok", "intents") || answer.ok !== true || !Array.isArray(answer.intents)) return null;
+  const seen = new Set<string>();
+  const out: Lookup[] = [];
+  for (const entry of answer.intents as unknown[]) {
+    if (!isRecord(entry) || !keysAre(entry, "key", "intent", "outcome", "superseded_by", "superseded_ahead") || !isString(entry.key)) return null;
+    const { key, ...rest } = entry;
+    const lookup = lookupOk({ ok: true, ...rest }, key, company);
+    if (lookup === null || !(lookup.outcome === null || lookup.outcome.result === "unknown") || seen.has(key)) return null;
+    seen.add(key);
+    out.push(lookup);
+  }
+  return out;
+}
+
+/** The ping answer: true only for exactly `{ ok: true }`. */
+export function pingOk(answer: unknown): boolean {
+  return isRecord(answer) && keysAre(answer, "ok") && answer.ok === true;
+}
