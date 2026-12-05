@@ -392,11 +392,11 @@ describe('TB8-2 one {field, value, operator} object with page keys beside it fil
     expectRefused(await inCall(() => searchQuickbooksAccounts({ field: "Id = '1' or Id", value: 'x', limit: 5 } as any)), "a field name isn't valid");
   });
   // 394 (286's QB2): the {key} form no longer folds into one {field, value} entry; field and value as keys are refused.
-  it("search_bills' {key} form keyed field and value is refused with no request, a hostile field too", async () => {
+  it("search_bills' {key} form keyed field and value is refused with no request, and a hostile key by its name", async () => {
     const folded = await inCall(() => viaTool(SearchBillsTool)({ criteria: [{ key: 'field', value: 'DocNumber' }, { key: 'value', value: '9' }] }));
     expectRefused(folded, "field can't be the key of a {key, value} criterion");
-    const bad = await inCall(() => viaTool(SearchBillsTool)({ criteria: [{ key: 'field', value: "DocNumber = '1' or Id" }, { key: 'value', value: '9' }] }));
-    expectRefused(bad, "field can't be the key of a {key, value} criterion");
+    const bad = await inCall(() => viaTool(SearchBillsTool)({ criteria: [{ key: "DocNumber = '1' or Id", value: '9' }] }));
+    expectRefused(bad, "a field name isn't valid");
   });
 });
 

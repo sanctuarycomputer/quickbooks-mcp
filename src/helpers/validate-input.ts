@@ -289,7 +289,10 @@ export type CountToolCriteria = { ok: true; criteria: object | unknown[] } | { o
  *   normalizeSearch refuses any other key on an entry and a page key or count given twice (TC12-1, TC12-2);
  * - the `{key, value}` form is folded into one record over the top-level options, so each key is checked here first: a
  *   key other than key and value is refused (an `operator` would be lost), and so is a key given twice in the list, or
- *   given in the list and at the top level, compared case-insensitively (one would replace the other) (TC12-1, TC12-2).
+ *   given in the list and at the top level, compared case-insensitively (one would replace the other) (TC12-1, TC12-2);
+ *   a key spelled exactly field, value or operator is refused too, after the element's own keys and before a key given
+ *   twice, since the folded record would read as one {field, value, operator} entry (394, QB2); and each key is kept as
+ *   an own key of the record, __proto__ included, so normalizeSearch checks its name (394, QA1, QB1).
  */
 export function countToolCriteria(criteria: unknown[], options: Record<string, unknown>): CountToolCriteria {
   if (criteria.length === 0) return { ok: true, criteria: { ...options } };
@@ -306,11 +309,17 @@ export function countToolCriteria(criteria: unknown[], options: Record<string, u
   for (const c of criteria as Record<string, unknown>[]) {
     if (Object.keys(c).some((k) => k !== "key" && k !== "value")) return refusedSearch(KEY_EXTRA);
     const key = String(c.key);
+    // 394 (286's QB2): normalizeSearch reads a record holding these exact keys as one entry, so they can't be fold keys.
+    if (ENTRY_KEYS.includes(key)) return refusedSearch(`${key} can't be the key of a {key, value} criterion`);
     const first = seen.get(key.toLowerCase());
     if (first !== undefined) return refusedSearch(`${first} is given more than once`);
     seen.set(key.toLowerCase(), key);
     // A null value is skipped as upstream's fold did (the tool schemas refuse null, so only a direct call sends one).
-    if (c.value !== undefined && c.value !== null) out[key] = c.value;
+    // 394 (286's QA1, QB1): each key is defined as an own property, never assigned, so __proto__ stays a key (an
+    // assignment would hit the prototype setter and drop it) and normalizeSearch refuses its name as every form does.
+    if (c.value !== undefined && c.value !== null) {
+      Object.defineProperty(out, key, { value: c.value, enumerable: true, writable: true, configurable: true });
+    }
   }
   return { ok: true, criteria: out };
 }
