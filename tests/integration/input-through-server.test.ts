@@ -499,3 +499,42 @@ describe('T12 fix 2 (TC12-3): search_accounts converts a numeric string only whe
     expect(oneQuery()).toBe(`select * from account where CurrentBalance = ${value} startposition 1 maxresults 1000`);
   });
 });
+
+// Sanctuary Computer (quickbooks-mcp-394, 286's finals QA1, QB1 and QB2): the {key, value} fold keeps every key it is
+// given as a key of its record, and refuses a key the record would read as something else. Each case is decided by one
+// guard in countToolCriteria (the ticket's mutation table names the mutant that turns it red).
+describe('394: the three count tools refuse a {key, value} criterion keyed __proto__, field, value or operator', () => {
+  const COUNT_TOOLS3 = ['search_bills', 'search_customers', 'search_vendors'];
+  const BAD_NAME = "a field name isn't valid";
+  const ENTRY_KEY = (key: string) => `${key} can't be the key of a {key, value} criterion`;
+  const k = (key: string, value: unknown) => ({ key, value });
+
+  const REFUSED: Array<[string, P, string]> = [
+    // QA1, QB1: the name every other criteria form refuses is refused here too, alone or beside a filter.
+    ['__proto__ alone', { criteria: [k('__proto__', 'x')] }, BAD_NAME],
+    ['__proto__ after a filter', { criteria: [k('Id', '3'), k('__proto__', 'x')] }, BAD_NAME],
+    ['__proto__ before a filter', { criteria: [k('__proto__', 'x'), k('Id', '3')] }, BAD_NAME],
+    ['__proto__ with a boolean value', { criteria: [k('__proto__', true)] }, BAD_NAME],
+    // QB2: each entry key alone, then the folds the finding probed.
+    ['field alone', { criteria: [k('field', 'Id')] }, ENTRY_KEY('field')],
+    ['value alone', { criteria: [k('value', '5')] }, ENTRY_KEY('value')],
+    ['operator beside a filter', { criteria: [k('operator', '>'), k('Id', '5')] }, ENTRY_KEY('operator')],
+    ['field and value', { criteria: [k('field', 'Id'), k('value', '5')] }, ENTRY_KEY('field')],
+    ['field, value and operator', { criteria: [k('field', 'Id'), k('value', '5'), k('operator', '>')] }, ENTRY_KEY('field')],
+  ];
+  const REFUSED_CASES = COUNT_TOOLS3.flatMap((tool) => REFUSED.map(([what, params, refusal]) => [tool, what, params, refusal] as const));
+
+  it.each(REFUSED_CASES)('%s: %s is refused with no request', async (tool, _what, params, what) => {
+    await expectRefused(call(tool, params), what);
+  });
+
+  // Every other key behaves as before: constructor and the entry keys in another case go out as the filters written.
+  it.each(COUNT_TOOLS3)('%s: constructor goes out as a filter', async (tool) => {
+    await call(tool, { criteria: [k('constructor', 'x')] });
+    expect(oneQuery()).toBe(`select * from ${TOOLS[tool].entity} where constructor = 'x' startposition 1 maxresults 1000`);
+  });
+  it.each(COUNT_TOOLS3)('%s: Field, Value and Operator go out as filters', async (tool) => {
+    await call(tool, { criteria: [k('Field', 'Id'), k('Value', '5'), k('Operator', '>')] });
+    expect(oneQuery()).toBe(`select * from ${TOOLS[tool].entity} where Field = 'Id' and Value = '5' and Operator = '>' startposition 1 maxresults 1000`);
+  });
+});
