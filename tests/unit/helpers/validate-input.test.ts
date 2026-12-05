@@ -675,7 +675,7 @@ describe('countToolCriteria', () => {
     ['operator as a key', [k('operator', '>'), k('Id', '5')], {}, "operator can't be the key of a {key, value} criterion"],
     // 394, the guards' order (spec §6): own keys first, then the entry key, before the key-twice check and the null skip.
     ['field with an extra key', [{ key: 'field', value: 'Id', extra: 'x' }], {}, 'a criterion given as {key, value} has a key other than key and value'],
-    ['field twice', [k('field', 'Id'), k('field', 'Name')], {}, "field can't be the key of a {key, value} criterion"],
+    ['field after Field', [k('Field', 'Id'), k('field', 'Name')], {}, "field can't be the key of a {key, value} criterion"],
     ['field with a null value', [k('field', null)], {}, "field can't be the key of a {key, value} criterion"],
   ] as const)('%s is refused', (_what, criteria, options, what) => {
     expect(countToolCriteria([...criteria], { ...options })).toStrictEqual(refusedWith(what));
