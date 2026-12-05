@@ -669,7 +669,25 @@ describe('countToolCriteria', () => {
     ['a key twice', [k('DocNumber', '1'), k('DocNumber', '2')], {}, 'DocNumber is given more than once'],
     ['a key twice by case', [k('Id', '1'), k('ID', '2')], {}, 'Id is given more than once'],
     ['a key in the list and at the top', [k('count', true)], { count: false }, 'count is given more than once'],
+    // 394 (286's QB2): a key the folded record would read as an entry's field, value or operator.
+    ['field as a key', [k('field', 'Id')], {}, "field can't be the key of a {key, value} criterion"],
+    ['value as a key', [k('value', '5')], {}, "value can't be the key of a {key, value} criterion"],
+    ['operator as a key', [k('operator', '>'), k('Id', '5')], {}, "operator can't be the key of a {key, value} criterion"],
+    // 394, the guards' order (spec §6): own keys first, then the entry key, before the key-twice check and the null skip.
+    ['field with an extra key', [{ key: 'field', value: 'Id', extra: 'x' }], {}, 'a criterion given as {key, value} has a key other than key and value'],
+    ['field after Field', [k('Field', 'Id'), k('field', 'Name')], {}, "field can't be the key of a {key, value} criterion"],
+    ['field with a null value', [k('field', null)], {}, "field can't be the key of a {key, value} criterion"],
   ] as const)('%s is refused', (_what, criteria, options, what) => {
     expect(countToolCriteria([...criteria], { ...options })).toStrictEqual(refusedWith(what));
+  });
+  // 394 (286's QA1, QB1): __proto__ stays a key of the folded record, so normalizeSearch refuses its name.
+  it('__proto__ is kept as an own key, and normalizeSearch refuses it as every form does', () => {
+    const folded = countToolCriteria([k('Id', '3'), k('__proto__', 'x')], {});
+    expect(folded.ok && Object.keys(folded.criteria)).toStrictEqual(['Id', '__proto__']);
+    expect(folded.ok && normalizeSearch('search_bills', folded.criteria)).toStrictEqual(refusedWith("a field name isn't valid"));
+    expect(normalizeSearch('search_bills', [{ field: '__proto__', value: 'x' }])).toStrictEqual(refusedWith("a field name isn't valid"));
+  });
+  it('the entry keys in another case, and constructor, are folded as keys', () => {
+    expect(countToolCriteria([k('Field', 'Id'), k('constructor', 'x')], {})).toStrictEqual({ ok: true, criteria: { Field: 'Id', constructor: 'x' } });
   });
 });
