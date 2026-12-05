@@ -700,6 +700,65 @@ describe('A1.8-A1.12, A1.2b, A2.13: settling in process', () => {
     expect(refetches('1001')).toBe(3);
   });
 
+  const recent = (): { at: string } => ({ at: new Date(STAMP_NOW - 60_000).toISOString() });
+  it.each([
+    ['another id at the same type and SyncToken (9003 at 3)', due({ id: '9003', n: 1 }), { receipt: keyOf('9003'), outcome: 'unsettled', notes: ['deleted'] }, 'purchase/9003'],
+    ['a bill with the same id and SyncToken (bill 1001 at 3)', due({ type: 'bill', n: 1 }), { receipt: 'quickbooks-write:garden3d:bill:1001:3:1', outcome: 'unsettled', notes: ['deleted'] }, 'bill/1001'],
+    ['the same transaction at another SyncToken (1001 at 2)', due({ token: '2', n: 1 }), { receipt: keyOf('1001', '2'), outcome: 'sent', notes: ['edited-since'] }, 'purchase/1001'],
+  ])('D13’s mark is the type, id and SyncToken: after 1001 at 3 settles sent, %s is refetched and settled by itself (TG1)', async (_label, other, entry, path) => {
+    checkWorld({ pending: pendingOf(due({ n: 1 }), other), outcome: recorded(2) });
+    w.books['purchase/1001'] = AFTER();
+    const { call } = await start();
+    expect(await call()).toEqual(okWith([{ receipt: K1001, outcome: 'sent', notes: [] }, entry]));
+    expect(rig.qbo().filter((q) => q === `GET ${path}`).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('D13 after a settled sent-diff: the newer on that SyncToken failed with no refetch (TG2)', async () => {
+    checkWorld({ pending: pendingOf(due({ n: 1 }), due({ n: 2 })), outcome: recorded(2) });
+    const diff = AFTER();
+    diff.Purchase.TotalAmt = 121;
+    w.books['purchase/1001'] = diff;
+    const { call } = await start();
+    expect(await call()).toEqual(withSettled(expected('disabled.json'), `${keyOf('1001', '3', 1)} sent-diff`, `${keyOf('1001', '3', 2)} failed`));
+    // One refetch, then the subject's own fetch.
+    expect(refetches('1001')).toBe(2);
+  });
+
+  it('no D13 mark after a settled failed: the newer on that SyncToken is refetched by itself (TG2)', async () => {
+    checkWorld({ pending: pendingOf(due({ n: 1 }), due({ n: 2 })), outcome: recorded(2) });
+    const { call } = await start();
+    expect(await call()).toEqual(okWith([
+      { receipt: keyOf('1001', '3', 1), outcome: 'failed', notes: [] },
+      { receipt: keyOf('1001', '3', 2), outcome: 'failed', notes: [] },
+    ]));
+    // Two refetches (each at SyncToken 3: row 7), then the subject's own fetch.
+    expect(refetches('1001')).toBe(3);
+  });
+
+  it('a due attempt after one that waits and one that stays is still settled (TG3)', async () => {
+    checkWorld({ pending: pendingOf(due({ id: '9004', outcome: recent() }), due({ id: '9002' }), due({ id: '9001' })), outcome: recorded(1) });
+    w.books['purchase/9002'] = fail500;
+    const { call } = await start();
+    expect(await call()).toEqual(withSettled(UNKNOWN, `${keyOf('9001')} unsettled deleted`));
+    expect([refetches('9004'), refetches('9002'), refetches('9001')]).toEqual([0, 1, 1]);
+  });
+
+  it('the cap is on the list, not the settles: a waiting attempt among the first five leaves the sixth unfetched (TG4)', async () => {
+    const ids = ['7001', '7002', '7003', '7004', '7005'];
+    checkWorld({ pending: pendingOf(due({ id: '9004', outcome: recent() }), ...ids.map((id) => due({ id, outcome: null }))), outcome: recorded(4) });
+    const { call } = await start();
+    expect(await call()).toEqual(okWith(ids.slice(0, 4).map((id) => ({ receipt: keyOf(id), outcome: 'unsettled', notes: ['deleted'] }))));
+    expect(refetches('7005')).toBe(0);
+  });
+
+  it('a D13-marked attempt under 10 minutes old still waits: no entry, no outcome (TG5)', async () => {
+    checkWorld({ pending: pendingOf(due({ n: 1 }), due({ n: 2, outcome: recent() })), outcome: recorded(2) });
+    w.books['purchase/1001'] = AFTER();
+    const { call } = await start();
+    expect(await call()).toEqual(okWith([{ receipt: K1001, outcome: 'sent', notes: [] }]));
+    expect(outcomes().map((o) => o.key)).toEqual([K1001]);
+  });
+
   it('A1.2 in process: superseded_ahead 0 → failed with no refetch before the subject’s own fetch', async () => {
     checkWorld({ pending: pendingOf(due({ ahead: 0 })), outcome: recorded(1) });
     const { call } = await start();
