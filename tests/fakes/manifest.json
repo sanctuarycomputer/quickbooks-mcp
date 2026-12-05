@@ -1,5 +1,5 @@
 {
-  "source": "72d97af807913f918437c01e370531c5d77322e7",
+  "source": "b35afa084b81a87318c6b54596e073ec26bcb2b4",
   "files": {
     "tool-calls/get_company_info.json": "365b934f75f26e4c3c76ff738d7468ee3dc31d37c4b5048564c9ffc9434b6a65",
     "tool-calls/qbo_categorize_bill.json": "eefffd0bda76adcfde43d5efbd1dd138a4d62b713f8af305d192aeeba664e6a4",
@@ -92,10 +92,15 @@
     "tool-results/qbo_write_check/sweep-settled.json": "c0ace0f0ce82dcef2c33e94e595a8a99ae2a2928d261f3e0c568ea5d5b64675b",
     "tool-results/qbo_write_check/type.json": "74f42e2638fa4a105360724ea01fa508a90b26cacf6bf498484f25ee998324e0",
     "tool-results/qbo_write_check/unknown.json": "193de2ce059a5bc147f73a886b9b1c9ea5a581530542533694406c50c421e5b1",
+    "tool-results/search_accounts/truncated-rows.json": "f316d260ab1ffa314cc84859201211880a4d623c319bda2ff35de24efd2c9ffb",
     "tool-results/search_bills/count.json": "ebe7da65f1b89d0dbde980b882234242487c6a777fc1827df926ba47d27cbe6b",
+    "tool-results/search_purchases/empty.json": "0895e7b0b85866d856a2e7e78ff46223f0aa65f33d9034046fbb2d7b659afb8f",
+    "tool-results/search_purchases/http-500-warning.json": "4f8976b3f1b15a168e3c00aca303a7431ffdbe276d7be21a71f922d914f2bc90",
+    "tool-results/search_purchases/ok-warning.json": "3a7ec3f4bb870ad9479ce07a74022eaa699ceebbd414f7e90ad3240821288756",
     "tool-results/search_purchases/ok.json": "b36ad39e63b0576f28b6a338a6459db5414d031e98e90c585107dbb481cab089",
     "tool-results/search_purchases/truncated-lines.json": "4c9f582404ecec66f93a1ef3f875f742545258fbb3448ecef83e1bb3dd696f15",
     "tool-results/search_purchases/truncated-rows.json": "d3bea3f6c456b86eacc1fceabb0ffbcf2212b31efcc851eb684f37844de58f8f",
+    "tool-results/search_purchases/warning-cut.json": "decb7ecc475b8189bd8019e106c21e5cea1e252393fa6c72ddee78d7709f2b7f",
     "receipt-cmd/backfill-no-ledger-dir.json": "c998ca7c20fea3b6e011ea9d5067a1b3d49ae33a9090a863db2816acfef84c5e",
     "receipt-cmd/backfill-row-exists.json": "375abc4304c5ef36bb582802ad22c293e2deb8da08c989e0d6a8b3f701f208aa",
     "receipt-cmd/backfill.json": "b521464835ec71ca5ecabd6d27638c64842ba7aa3d914a023f3e878875aa40b7",
@@ -182,6 +187,8 @@
     "sweep-stamp/reason-with-clean.json": "67ba8314e872cc15f214f7692b9b1b6d89e7e551116fe6fd6ac7e0489bd917fc",
     "sweep-stamp/stale.json": "6b175414a7891a3b2333d6783ffe5b7b0bdcc0cea776bbc0893ee8940669f412",
     "sweep-stamp/unclean.json": "7762462eb3a4742baa518d327babfe204c41d5966a64db86102899569dbbfe0b",
-    "sweep-stamp/v2.json": "d2f7df7954065a7ebb8c80f28050a67e049c9c15c0fea039ab369afe31751816"
+    "sweep-stamp/v2.json": "d2f7df7954065a7ebb8c80f28050a67e049c9c15c0fea039ab369afe31751816",
+    "name-fold.json": "94eda643aa7194bf7f27214c611d6affc8d13e3e6e693923119051585f6895e2",
+    "boundaries.json": "b9eb3cc5b3c40ab6cb0405e4d7cecd8128c35dafe279e4194e46938a0c2d0f6c"
   }
 }

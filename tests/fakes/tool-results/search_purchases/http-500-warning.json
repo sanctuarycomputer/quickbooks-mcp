@@ -1,0 +1,13 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: http-500\nintuit_tid: fake-tid-0001\n\nQuickBooks answered 500."
+    },
+    {
+      "type": "text",
+      "text": "WARNING: search_purchases does not support this parameter: vendor_name. It was IGNORED - the value did not reach QuickBooks. Supported parameters: asc, count, criteria, desc, fetchAll, limit, offset."
+    }
+  ],
+  "isError": true
+}
