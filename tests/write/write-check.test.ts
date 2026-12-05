@@ -381,7 +381,7 @@ describe('A2.8: the sweep stamp', () => {
     ['negative-jobs.json', "The job guard's stamp isn't in its shape."],
     ['reason-with-clean.json', "The job guard's stamp isn't in its shape."],
   ];
-  it.each(STAMP_CASES.flatMap(([f, t]) => [[f, t, true], [f, t, false]] as Array<[string, string, boolean]>))('%s, switch present %s → write:sweep', async (file, free, switchOn) => {
+  it.each(STAMP_CASES.flatMap(([f, t]) => [[f, true, t], [f, false, t]] as Array<[string, boolean, string]>))('%s, switch present %s → write:sweep', async (file, switchOn, free) => {
     checkWorld({ switchOn });
     copyFileSync(fakePath(`sweep-stamp/${file}`), w.stampPath);
     const { call } = await start();
