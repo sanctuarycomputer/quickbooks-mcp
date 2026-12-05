@@ -182,7 +182,7 @@ When undo settles an earlier unknown as `sent-diff` (its step 4), that deletion 
 
 ### The sweep stamp
 
-`QBO_WRITE_SWEEP_STAMP` is a JSON file the job guard writes at the end of each run: `{ v: 1, at, clean, jobs, reason? }`. Categorize, undo and the write check read it on every call and answer `write:sweep` unless it is clean and at most 20 minutes old (exactly 20 minutes passes). A stamp that is missing, unreadable, not exactly that shape, version 2, unclean, or dated more than 60 seconds ahead also answers `write:sweep`.
+`QBO_WRITE_SWEEP_STAMP` is a JSON file the job guard writes at the end of each run: `{ v: 1, at, clean, jobs, reason? }`. Categorize and undo read it on every call and answer `write:sweep` unless it is clean and at most 20 minutes old (exactly 20 minutes passes); the write check reads it too, as its precedence row 3 (after a failed read, which ends its run, and after `write:receipt-failed`). A stamp that is missing, unreadable, not exactly that shape, version 2, unclean, or dated more than 60 seconds ahead also answers `write:sweep`.
 
 ### Settling
 
