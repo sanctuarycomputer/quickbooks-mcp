@@ -538,3 +538,50 @@ describe('394: the three count tools refuse a {key, value} criterion keyed __pro
     expect(oneQuery()).toBe(`select * from ${TOOLS[tool].entity} where Field = 'Id' and Value = '5' and Operator = '>' startposition 1 maxresults 1000`);
   });
 });
+
+// Sanctuary Computer (quickbooks-mcp-404, 394's spec-1 S1; ruling m-20261206-233738235): zod's loose object drops an
+// undeclared key named __proto__, so an element's own __proto__ never reached countToolCriteria and a top-level one never
+// reached RegisterTool's warning. Now an element's own __proto__ is refused as any other unknown element key, and a
+// top-level one is warned about and stripped as any other unknown parameter. The params are parsed from JSON (or
+// spread from it), so __proto__ is an own key: an object literal would set the prototype instead.
+describe('404: an own __proto__ is refused beside an element\'s keys, and warned about and stripped at the top level', () => {
+  const COUNT_TOOLS3 = ['search_bills', 'search_customers', 'search_vendors'];
+  const KEY_EXTRA = 'a criterion given as {key, value} has a key other than key and value';
+  const EXTRA_KEY = 'a criterion has a key other than field, value and operator';
+  const own = (json: string): P => JSON.parse(json) as P;
+
+  const ELEMENT: Array<[string, string, string]> = [
+    ['{key} form: __proto__ beside key and value', '{"criteria":[{"key":"Id","value":"3","__proto__":{"operator":">"}}]}', KEY_EXTRA],
+    ['{key} form: __proto__ on the second element', '{"criteria":[{"key":"Id","value":"3"},{"key":"DocNumber","value":"9","__proto__":"x"}]}', KEY_EXTRA],
+    ['{field} form: __proto__ beside field and value', '{"criteria":[{"field":"Id","value":"3","__proto__":{"operator":">"}}]}', EXTRA_KEY],
+    ['{field} form: __proto__ on the second element', '{"criteria":[{"field":"Id","value":"3"},{"field":"Id","value":"4","operator":">","__proto__":"x"}]}', EXTRA_KEY],
+  ];
+  const ELEMENT_CASES = COUNT_TOOLS3.flatMap((tool) => ELEMENT.map(([what, json, refusal]) => [tool, what, json, refusal] as const));
+
+  it.each(ELEMENT_CASES)('%s: %s is refused with no request', async (tool, _what, json, what) => {
+    await expectRefused(call(tool, own(json)), what);
+  });
+
+  /** RegisterTool's warning for exactly these unknown keys, by its fixed opening (the supported list differs by tool). */
+  const warned = (tool: string, extras: string[]) =>
+    `WARNING: ${tool} does not support ${extras.length === 1 ? 'this parameter' : 'these parameters'}: ${extras.join(', ')}. `;
+
+  it.each(SEARCHES)('%s: a top-level __proto__ is named in the unknown-parameter warning, and the query is the one sent without it', async (tool) => {
+    const base = filterOn(tool, TOOLS[tool].good);
+    const plain = await call(tool, base);
+    const without = oneQuery();
+    net.calls.length = 0;
+    const out = await call(tool, { ...base, ...own('{"__proto__":{"limit":5}}') });
+    expect(oneQuery()).toBe(without);
+    const w = warned(tool, ['__proto__']);
+    expect(out.content.at(-1).text.slice(0, w.length)).toBe(w);
+    expect(out.content.slice(0, -1)).toStrictEqual(plain.content);
+  });
+
+  it('search_bills: __proto__ and another unknown parameter are named in the order sent', async () => {
+    const out = await call('search_bills', { criteria: [{ key: 'Id', value: '3' }], ...own('{"extra":"x","__proto__":{"limit":5},"later":1}') });
+    expect(oneQuery()).toBe("select * from bill where Id = '3' startposition 1 maxresults 1000");
+    const w = warned('search_bills', ['extra', '__proto__', 'later']);
+    expect(out.content.at(-1).text.slice(0, w.length)).toBe(w);
+  });
+});
