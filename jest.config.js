@@ -1,4 +1,5 @@
 // Changed by Sanctuary Computer (quickbooks-mcp-285): the client floor goes with the code it covered.
+// Changed by Sanctuary Computer (quickbooks-mcp-405): watchman: false, so Jest never starts watchman (it filled the shared box's inotify limit).
 /** @type {import('ts-jest').JestConfigWithTsJest} */
 export default {
   preset: 'ts-jest/presets/default-esm',
@@ -57,6 +58,7 @@ export default {
     ],
   },
   extensionsToTreatAsEsm: ['.ts'],
+  watchman: false,
   clearMocks: true,
   restoreMocks: true,
 };
