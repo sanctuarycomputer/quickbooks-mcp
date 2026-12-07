@@ -2,7 +2,9 @@
 // search handler calls normalizeSearch on the criteria it is about to hand `find*`, and every report handler calls
 // normalizeReport on its options before `report*`: a refusal records a `fork-error` with D6's sentence and sends nothing.
 // The patterns are the fork review's §Allowlist (query and reports/<Name> rows), transcribed by contract §6.
+// Changed by Sanctuary Computer (quickbooks-mcp-404): an own __proto__ key crosses zod under OWN_PROTO (keepOwnProto), so it is refused or warned about as any other unknown key.
 import QuickBooks from "node-quickbooks";
+import { z } from "zod";
 import { recordFailure, type Failure } from "../clients/call-context.js";
 import type { ToolResponse } from "../types/tool-response.js";
 import { buildQuickbooksSearchCriteria } from "./build-quickbooks-search-criteria.js";
@@ -73,6 +75,23 @@ class Refused extends Error {
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * zod's loose and passthrough objects drop a key named __proto__ by name, so an own __proto__ key is carried across zod
+ * under OWN_PROTO. A key already starting with OWN_PROTO is escaped (prefixed again), so the renaming is one-to-one;
+ * sentKey names a key as sent.
+ */
+export const OWN_PROTO = "__proto__ (own key)";
+const carried = (k: string): boolean => k === "__proto__" || k.startsWith(OWN_PROTO);
+const escapeKey = (k: string): string => (k.startsWith(OWN_PROTO) ? OWN_PROTO + k : k);
+export function renameOwnProto(raw: unknown): unknown {
+  if (!isRecord(raw) || !Object.keys(raw).some(carried)) return raw;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(raw)) out[k === "__proto__" ? OWN_PROTO : escapeKey(k)] = v;
+  return out;
+}
+export const keepOwnProto = <T extends z.ZodType>(schema: T) => z.preprocess(renameOwnProto, schema);
+export const sentKey = (k: string): string => (k === OWN_PROTO ? "__proto__" : k.startsWith(OWN_PROTO) ? k.slice(OWN_PROTO.length) : k);
 
 /** An integer from `lo` to `hi`; never a string, so `"2"` is refused. */
 const wholeIn = (v: unknown, lo: number, hi: number): boolean => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;

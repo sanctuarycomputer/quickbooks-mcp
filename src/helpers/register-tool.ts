@@ -2,6 +2,7 @@
 // Changed by Sanctuary Computer (quickbooks-mcp-286): every tool takes a required `company` from the loaded keys and runs
 // as one tool call: the company's call is prepared, then the handler's answer is shaped into contract §5's result.
 // Changed by Sanctuary Computer (quickbooks-mcp-293): RegisterWriteTool, for write mode's tools; RegisterTool is as it was.
+// Changed by Sanctuary Computer (quickbooks-mcp-404): read params are wrapped in keepOwnProto, and the warning names each key as sent (sentKey).
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { ToolDefinition } from "../types/tool-definition.js";
@@ -10,6 +11,7 @@ import { currentCall, runInCall, type CallStore, type Failure } from "../clients
 import type { WriteConfig } from "../clients/config.js";
 import type { Runtime } from "../clients/runtime.js";
 import { errorResult, shapeResult } from "./tool-result.js";
+import { keepOwnProto, sentKey } from "./validate-input.js";
 
 const FORK_ERROR: Failure = Object.freeze({ reason: "fork-error" });
 
@@ -56,7 +58,7 @@ export function unsupportedParamsWarning(
   if (extras.length === 0) return null;
   return (
     `WARNING: ${toolName} does not support ${extras.length === 1 ? "this parameter" : "these parameters"}: ` +
-    `${extras.join(", ")}. ${extras.length === 1 ? "It was" : "They were"} IGNORED - the value did not reach ` +
+    `${extras.map(sentKey).join(", ")}. ${extras.length === 1 ? "It was" : "They were"} IGNORED - the value did not reach ` +
     `QuickBooks. Supported parameters: ${[...known].sort().join(", ")}.`
   );
 }
@@ -110,7 +112,7 @@ export function RegisterTool<T extends z.ZodType<any, any>>(
       }
     })) as unknown as Parameters<McpServer["tool"]>[3];
 
-  server.tool(toolDefinition.name, toolDefinition.description, { company: z.enum(keys), params: paramsSchema }, handler as any);
+  server.tool(toolDefinition.name, toolDefinition.description, { company: z.enum(keys), params: keepOwnProto(paramsSchema) }, handler as any);
 }
 
 /** The runtime, with the write server's config as its own. */
