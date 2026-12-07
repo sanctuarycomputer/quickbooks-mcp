@@ -1,7 +1,8 @@
 // Changed by Sanctuary Computer (quickbooks-mcp-286, T12 fix 1b and fix 2): the criterion schemas keep unknown keys,
 // and countToolCriteria reads the list as sent: a mixed list, a key it would lose, or a key given twice is refused.
+// Changed by Sanctuary Computer (quickbooks-mcp-404): each criterion element is wrapped in keepOwnProto, so an own __proto__ beside its keys is refused as any other unknown key.
 import { searchQuickbooksCustomers } from "../handlers/search-quickbooks-customers.handler.js";
-import { countToolCriteria, refusal } from "../helpers/validate-input.js";
+import { countToolCriteria, keepOwnProto, refusal } from "../helpers/validate-input.js";
 import { ToolDefinition } from "../types/tool-definition.js";
 import { z } from "zod";
 
@@ -41,7 +42,7 @@ const toolSchema = z.object({
   // Criteria can be passed as list of key/value/operator triples (array form)
   // or omitted for unfiltered search.
   criteria: z
-    .array(advancedCriterionSchema.or(criterionSchema))
+    .array(keepOwnProto(advancedCriterionSchema).or(keepOwnProto(criterionSchema)))
     .optional()
     .describe(
       "Filters to apply. Use the advanced form {field,value,operator?} for operators or the simple {key,value} pairs."
