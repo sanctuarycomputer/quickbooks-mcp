@@ -584,4 +584,25 @@ describe('404: an own __proto__ is refused beside an element\'s keys, and warned
     const w = warned('search_bills', ['extra', '__proto__', 'later']);
     expect(out.content.at(-1).text.slice(0, w.length)).toBe(w);
   });
+
+  it('search_bills: __proto__ and a key spelled like its carrier are both named, each as sent', async () => {
+    const out = await call('search_bills', { criteria: [{ key: 'Id', value: '3' }], ...own('{"__proto__":1,"__proto__ (own key)":2}') });
+    expect(oneQuery()).toBe("select * from bill where Id = '3' startposition 1 maxresults 1000");
+    const w = warned('search_bills', ['__proto__', '__proto__ (own key)']);
+    expect(out.content.at(-1).text.slice(0, w.length)).toBe(w);
+  });
+
+  // Every read tool registers through RegisterTool: the other 13 (get_*) as well as the searches.
+  const GETS = READ_ALLOWLIST.filter((t) => t.startsWith('get_'));
+  it('the get_* tools are 13', () => expect(GETS).toHaveLength(13));
+  it.each(GETS)('%s: a top-level __proto__ is named in the unknown-parameter warning, and the requests are the ones sent without it', async (tool) => {
+    const plain = await call(tool, {});
+    const sent = net.calls.map((c) => c.path);
+    net.calls.length = 0;
+    const out = await call(tool, own('{"__proto__":{"x":1}}'));
+    expect(net.calls.map((c) => c.path)).toEqual(sent);
+    const w = warned(tool, ['__proto__']);
+    expect(out.content.at(-1).text.slice(0, w.length)).toBe(w);
+    expect(out.content.slice(0, -1)).toStrictEqual(plain.content);
+  });
 });
