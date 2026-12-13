@@ -141,6 +141,8 @@ describe("446: a reference's name", () => {
 
   it('is compared in a sent reference with no value, at the top level and in a line', () => {
     expect(create({ TermRef: { name: 'a' } }, { TermRef: { name: 'b' } })).toStrictEqual(diff('TermRef.name'));
+    // What was sent says whether it is a reference, not what came back (T3-1).
+    expect(create({ TermRef: { name: 'a' } }, { TermRef: { value: '3', name: 'b' } })).toStrictEqual(diff('TermRef.name', 'TermRef.value'));
     const line = (name: string) => ({ Line: [{ Detail: { AccountRef: { name } } }] });
     expect(create(line('a'), line('b'), MONEY)).toStrictEqual(diff('Line.Detail.AccountRef.name'));
   });
