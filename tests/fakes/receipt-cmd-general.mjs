@@ -9,6 +9,10 @@
 // A script's `meet: N` holds each run, once logged, until N runs are logged (at most 10 s), so a test's runs overlap for certain.
 // It knows no entity's field names, so another entity's field passes here where the command answers `bad-request`; and it keeps no
 // ledger, so what rests on one (an unknown key, the cap, a second undo) is the script's to say.
+// An outcome's text that reaches an Audit row is held to home's command's patterns (scripts/quickbooks/write-receipt.mjs FAULT_CODE,
+// INTUIT_TID, DIFF_NAME): an error's code and intuit_tid (or null), and each diff name, a string first (a pattern's .test(5) is true).
+// A diff's order compares each name with the next by <=, as home's sorted-join check does, so a repeated name is taken; the string
+// check before the pattern, not the order, is what refuses a diff of [5]. A key takes `new` only as `new:0`, as 437's command does.
 // With no step left: `ping` is ok, categorize's `pending` is empty, `created` and `undone` are false (§28), and the other four are not ok.
 // Touches nothing but the log; no network.
 import { randomUUID } from "node:crypto";
@@ -22,8 +26,11 @@ const VECTORS = new URL("./general/receipt-cmd/", import.meta.url);
 const ENTITIES = ["Vendor", "Customer", "Account", "Class", "Item", "Purchase", "Bill", "BillPayment", "JournalEntry", "Transfer", "Deposit", "VendorCredit"];
 const RESULTS = ["sent", "sent-diff", "stale", "failed", "unknown", "unsettled", "refused"];
 const KEY = new RegExp(
-  `^quickbooks-write:(sanctuary-computer|garden3d|index-space|usb-club):g:(${ENTITIES.join("|").toLowerCase()}):(new|[0-9]{1,20}):[0-9]{1,20}:[1-9][0-9]{0,5}$`,
+  `^quickbooks-write:(sanctuary-computer|garden3d|index-space|usb-club):g:(${ENTITIES.join("|").toLowerCase()}):(new:0|[0-9]{1,20}:[0-9]{1,20}):[1-9][0-9]{0,5}$`,
 );
+const FAULT_CODE = /^[A-Za-z0-9_-]{1,64}$/;
+const INTUIT_TID = /^[A-Za-z0-9-]{1,64}$/;
+const DIFF_NAME = /^[A-Za-z0-9_:.-]{1,64}$/;
 const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 const isText = (x) => typeof x === "string";
 const isId = (x) => isText(x) && /^[0-9]{1,20}$/.test(x);
@@ -75,8 +82,14 @@ function outcomeHolds({ company, key, result, id_after: idAfter, settled_by: set
   if (companyOf(key) !== company) return false;
   if (!key.includes(":new:") && (idAfter !== null || settledBy !== null)) return false;
   if (key.includes(":new:") && idAfter === null && ["sent", "sent-diff"].includes(result)) return false;
-  if (result === "sent-diff" ? diff === null || diff.length === 0 || !inOrder(diff) : diff !== null) return false;
-  return error === null || (result === "failed" && Object.keys(error).sort().join() === "code,intuit_tid");
+  if (result === "sent-diff" ? diff === null || diff.length === 0 : diff !== null) return false;
+  if (diff !== null && !diff.every(isText)) return false;
+  if (diff !== null && !diff.every((name) => DIFF_NAME.test(name))) return false;
+  if (diff !== null && !diff.every((name, i) => i === 0 || diff[i - 1] <= name)) return false;
+  if (error === null) return true;
+  if (result !== "failed" || Object.keys(error).sort().join() !== "code,intuit_tid") return false;
+  if (!isText(error.code) || !FAULT_CODE.test(error.code)) return false;
+  return error.intuit_tid === null || (isText(error.intuit_tid) && INTUIT_TID.test(error.intuit_tid));
 }
 const COMPANIES = ["sanctuary-computer", "garden3d", "index-space", "usb-club"];
 const namesAre = (request, names) => Object.keys(request).join() === names.join();
