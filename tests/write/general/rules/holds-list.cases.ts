@@ -25,6 +25,9 @@ const twin = (name: string, refused: Refusal, [write, reads]: [GeneralWrite, Par
 });
 
 const VENDOR: Case[] = [
+  // T5-3: AcctNum and the name Services hold only an Account and an Item.
+  { name: 'vendor: created with an AcctNum passes: only an Account is held to it', write: createWhole('Vendor', { AcctNum: '6000' }) },
+  { name: 'vendor: a Class created as Services passes: only an Item is held to the name', write: create('Class', { Name: 'Services' }) },
   ...[
     ['55', 'an open'],
     ['56', 'a paid'],
@@ -97,7 +100,7 @@ const CUSTOMER: Case[] = [
       ['an empty CompanyName and a DisplayName', { CompanyName: '', DisplayName: 'Acme' }],
       ['only a GivenName and a FamilyName', { GivenName: 'Ac', FamilyName: 'Me' }],
       ['a GivenName and a Suffix', { GivenName: 'Acme', Suffix: 'Inc' }],
-      ['name parts, an empty one skipped', { Suffix: 'E', FamilyName: 'M', MiddleName: 'C', GivenName: '', Title: 'A' }],
+      ['name parts, an empty one folding to nothing', { Suffix: 'E', FamilyName: 'M', MiddleName: 'C', GivenName: '', Title: 'A' }],
       ['a DisplayName Acme before a GivenName Bob', { DisplayName: 'Acme', GivenName: 'Bob' }],
       ['a blank CompanyName and a DisplayName', { CompanyName: ' ', DisplayName: 'Acme' }],
       ['a blank DisplayName and a GivenName', { DisplayName: ' ', GivenName: 'Acme' }],

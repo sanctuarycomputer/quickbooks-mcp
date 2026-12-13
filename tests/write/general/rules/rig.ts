@@ -3,7 +3,8 @@
 import { expect } from '@jest/globals';
 import { GENERAL_RULES } from '../../../../src/write/general/rules/index.js';
 import { afterWrite, own } from '../../../../src/write/general/rules/record.js';
-import type { GeneralWrite, LineKeys, MapRead, Reads, Rec } from '../../../../src/write/general/rules/types.js';
+import type { GeneralWrite, Judge, LineKeys, MapRead, Reads, Rec } from '../../../../src/write/general/rules/types.js';
+import type { RuleAnswer } from '../../../../src/write/rules.js';
 
 export type { GeneralWrite, MapRead, Reads, Rec };
 
@@ -164,13 +165,22 @@ function freeze(value: unknown): void {
 const keysOf = (reads: Reads): unknown[] => Object.values(reads).map((read) => (read instanceof Map ? [...read.keys()] : null));
 
 /** Every judge's refusal of the write. The write and the reads are frozen: a judge that changed one would throw. */
+/** A judge's answer, a throw taken as one, so a judge that throws fails its case on an assertion and not as a crash. */
+function answerOf(judge: Judge, write: GeneralWrite, reads: Reads): RuleAnswer {
+  try {
+    return judge(write, reads);
+  } catch (error) {
+    return { reason: 'threw', detail: { case: String(error) } };
+  }
+}
+
 export function refusals({ write, reads }: Given): Refusal[] {
   const all = allReads(write.entity, reads);
   freeze(write);
   freeze(all);
   const before = keysOf(all);
   const found = GENERAL_RULES.flatMap(({ name, judge }) => {
-    const answer = judge(write, all);
+    const answer = answerOf(judge, write, all);
     return answer === null ? [] : [{ judge: name, reason: answer.reason, case: answer.detail.case }];
   });
   expect(keysOf(all)).toEqual(before);
@@ -192,5 +202,5 @@ export function lookupReads({ write, reads, drop }: Lookup): Reads {
 
 export function checkLookup(l: Lookup): void {
   const judge = GENERAL_RULES.find(({ name }) => name === l.judge)?.judge;
-  expect(judge?.(l.write, lookupReads(l))).toEqual({ reason: l.reason, detail: l.detail });
+  expect(judge === undefined ? undefined : answerOf(judge, l.write, lookupReads(l))).toEqual({ reason: l.reason, detail: l.detail });
 }

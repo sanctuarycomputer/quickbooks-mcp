@@ -23,6 +23,13 @@ const twin = (name: string, refused: Refusal, write: GeneralWrite, clean: Genera
 
 // A3.1: Accounts Receivable, and links to Stacks' invoices, payments and bills.
 const RECEIVABLE: Case[] = [
+  // T5-2: a detail given as a list is looked into (plan P5).
+  twin(
+    'money: an Accounts Receivable account in a line detail given as a list',
+    money('receivable'),
+    createWhole('Purchase', { Line: [{ ...expense('77'), AccountBasedExpenseLineDetail: [{ AccountRef: ref('32') }] }] }),
+    createWhole('Purchase', { Line: [{ ...expense('77'), AccountBasedExpenseLineDetail: [{ AccountRef: ref('77') }] }] }),
+  ),
   ...(
     [
       ['Deposit', deposited],
@@ -42,6 +49,10 @@ const RECEIVABLE: Case[] = [
 
 const linkOn = (TxnType: string, TxnId: string): Rec => ({ LinkedTxn: [{ TxnId, TxnType }] });
 const LINKS: Case[] = [
+  // T5-3, T5-4: only a money record's links are held, and only the lines a Bill Payment's call gives are held to the three types.
+  { name: 'money: a Vendor carrying a LinkedTxn to an Invoice passes: a list record is no money record', write: createWhole('Vendor', linkOn('Invoice', '5')) },
+  { name: 'money: a Deposit line the call gives linking a SalesReceipt passes', write: createWhole('Deposit', { Line: [{ ...deposited('77'), ...linkOn('SalesReceipt', '5') }] }) },
+  { name: 'money: a Bill Payment given a record-level link of type Expense passes', write: update('BillPayment', stored('BillPayment'), linkOn('Expense', '5')) },
   twin('money: a Bill linking an Invoice on the record', money('linked'), createWhole('Bill', linkOn('Invoice', '5')), createWhole('Bill')),
   twin('money: a Bill linking a Payment on the record', money('linked'), createWhole('Bill', linkOn('Payment', '5')), createWhole('Bill')),
   twin('money: a Deposit line linking a Payment', money('linked'), createWhole('Deposit', { Line: [{ ...deposited('77'), ...linkOn('Payment', '5') }] }), createWhole('Deposit')),
@@ -142,6 +153,9 @@ const HEADERS: Case[] = [
 
 // A3.2, A4.2, plan P9.
 const BILLS: Case[] = [
+  // T5-4: Stacks_ and garden3d invoice must start the field.
+  { name: 'bill: a Bill created with DocNumber A-Stacks_12 passes', write: createWhole('Bill', { DocNumber: 'A-Stacks_12' }) },
+  { name: 'bill: a Bill created with PrivateNote "see garden3d invoice 7" passes', write: createWhole('Bill', { PrivateNote: 'see garden3d invoice 7' }) },
   twin('bill: a Bill created with DocNumber Stacks_12', bill('doc-number'), createWhole('Bill', { DocNumber: 'Stacks_12' }), createWhole('Bill')),
   twin('bill: a Bill created with DocNumber " Stacks_12"', bill('doc-number'), createWhole('Bill', { DocNumber: ' Stacks_12' }), createWhole('Bill')),
   twin('bill: a Bill created with PrivateNote " garden3d invoice 7"', bill('private-note'), createWhole('Bill', { PrivateNote: ' garden3d invoice 7' }), createWhole('Bill')),
@@ -161,6 +175,28 @@ const forVendor = (id: string, make: (vendorId: string) => GeneralWrite, found: 
 const paying = (TotalAmt: unknown, ...Line: Rec[]) => (vendorId: string): GeneralWrite => createWhole('BillPayment', { VendorRef: ref(vendorId), TotalAmt, Line });
 
 const CREDITS: Case[] = [
+  // T5-1: a line gives only the bill it links; what a stored line gave bill 902 is no room on bill 901.
+  ((): Case => {
+    const moved = (fields: Rec): GeneralWrite => update('BillPayment', stored('BillPayment', { VendorRef: ref('55') }), fields);
+    return twin(
+      'credits: a stored payment of 100 on bill 902 moved to bill 901, its balance 10',
+      credits('overpaid'),
+      moved({ Line: [pays(100, ['Bill', '901'])] }),
+      moved({ TotalAmt: 10, Line: [pays(10, ['Bill', '901'])] }),
+    );
+  })(),
+  { name: 'credits: two bills each paid within its own balance pass', write: paying(110, pays(100, ['Bill', '902']), pays(10, ['Bill', '901']))('55') },
+  // T5-2: an amount given as text is no number; a Transfer names no vendor, whatever it carries.
+  forVendor('55', paying('100', pays(100, ['Bill', '902'])), 'overpaid', 'a TotalAmt given as the text 100'),
+  twin('credits: a Transfer on Accounts Payable with a VendorRef names no vendor', credits('payable-unnamed'), createWhole('Transfer', { FromAccountRef: ref('33'), VendorRef: ref('57') }), createWhole('Transfer', { VendorRef: ref('57') })),
+  // T5-3: a list record is no money record, whatever accounts it carries.
+  { name: 'credits: a Customer carrying a Line on Accounts Payable passes: a list record is no money record', write: createWhole('Customer', { Line: [expense('33')] }) },
+  // T5-4: the payee's kind, trimmed and in any case, on a line's Entity and on a Purchase.
+  forVendor('55', (v) => createWhole('JournalEntry', { Line: [journal('33', { Entity: { Type: ' Vendor ', EntityRef: ref(v) } }), journal('10', { PostingType: 'Credit' })] }), 'payable', 'a Journal Entry line on Accounts Payable whose Entity is typed " Vendor "'),
+  forVendor('55', (v) => createWhole('Purchase', { EntityRef: { value: v, type: ' Vendor ' }, Line: [expense('33')] }), 'payable', 'an Accounts Payable line on a Purchase whose payee is typed " Vendor "'),
+  forVendor('55', (v) => createWhole('Purchase', { EntityRef: { value: v, type: 'VENDOR' }, Line: [expense('33')] }), 'payable', 'an Accounts Payable line on a Purchase whose payee is typed VENDOR'),
+  // T5-4: only a line linking a bill is refused for linking more than one.
+  { name: 'credits: a credit line linking two VendorCredits, beside a Bill line, passes', write: paying(70, pays(100, ['Bill', '902']), pays(30, ['VendorCredit', '7'], ['VendorCredit', '8']))('55') },
   forVendor('55', (v) => createWhole('VendorCredit', { VendorRef: ref(v) }), 'vendor-credit', 'a VendorCredit'),
   // T3-1: the stored vendor is judged too.
   twin(

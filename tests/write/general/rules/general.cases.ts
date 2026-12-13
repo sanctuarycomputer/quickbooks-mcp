@@ -110,6 +110,8 @@ const inactivated = (name: string, over: Rec = {}, op = 'update'): GeneralWrite 
 const readSettled = { created: true, settled_by: 'read' } as const;
 const notCreated = { created: false, settled_by: null } as const;
 const INACTIVE: Case[] = [
+  // T5-4: a reversal has nothing stored to make inactive, so it asks nothing, though the record is not made.
+  { name: 'inactive: a reversal giving Active false passes, its record not made', write: reverse('JournalEntry', { ...stored('JournalEntry'), Active: false }), reads: { created: notCreated } },
   { name: 'inactive: a create with Active false', write: create('Class', { ...rename, ...off }), refused: inactive('create'), clean: { write: create('Class', { ...rename, Active: true }) } },
   { name: 'inactive: a record created doesn\'t show', write: inactivated('Class'), reads: { created: notCreated }, refused: inactive('not-made'), clean: { write: inactivated('Class') } },
   {
