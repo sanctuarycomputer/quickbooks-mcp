@@ -164,7 +164,6 @@ function freeze(value: unknown): void {
 }
 const keysOf = (reads: Reads): unknown[] => Object.values(reads).map((read) => (read instanceof Map ? [...read.keys()] : null));
 
-/** Every judge's refusal of the write. The write and the reads are frozen: a judge that changed one would throw. */
 /** A judge's answer, a throw taken as one, so a judge that throws fails its case on an assertion and not as a crash. */
 function answerOf(judge: Judge, write: GeneralWrite, reads: Reads): RuleAnswer {
   try {
@@ -174,6 +173,7 @@ function answerOf(judge: Judge, write: GeneralWrite, reads: Reads): RuleAnswer {
   }
 }
 
+/** Every judge's refusal of the write. The write and the reads are frozen: a judge that changed one would throw, and fail as `threw`. */
 export function refusals({ write, reads }: Given): Refusal[] {
   const all = allReads(write.entity, reads);
   freeze(write);

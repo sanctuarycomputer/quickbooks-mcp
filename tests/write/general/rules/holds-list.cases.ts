@@ -25,9 +25,8 @@ const twin = (name: string, refused: Refusal, [write, reads]: [GeneralWrite, Par
 });
 
 const VENDOR: Case[] = [
-  // T5-3: AcctNum and the name Services hold only an Account and an Item.
+  // T5-3: AcctNum holds only an Account.
   { name: 'vendor: created with an AcctNum passes: only an Account is held to it', write: createWhole('Vendor', { AcctNum: '6000' }) },
-  { name: 'vendor: a Class created as Services passes: only an Item is held to the name', write: create('Class', { Name: 'Services' }) },
   ...[
     ['55', 'an open'],
     ['56', 'a paid'],
@@ -149,6 +148,8 @@ const ITEM_CHANGES: [string, Rec][] = [
   ['SubItem', { SubItem: true }],
 ];
 const ITEM: Case[] = [
+  // T5-3: the name Services holds only an Item.
+  { name: 'item: a Class created as Services passes: only an Item is held to the name', write: create('Class', { Name: 'Services' }) },
   ...ITEM_CHANGES.flatMap(([key, fields]) => [
     twin(`item: ${key} changed on one not made`, item('not-made'), [ofItem(fields), notMade], [ofItem(fields)]),
     twin(`item: ${key} changed on a made one an Invoice line names`, item('invoiced'), [ofItem(fields), sells('301')], [ofItem(fields), sells('302')]),
