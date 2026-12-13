@@ -111,7 +111,9 @@ function fed(write: GeneralWrite, all: Reads): { reads: Reads; asked: string[] }
       }
     }
   }
-  throw new Error(`still asking after ten turns: ${asked.join(', ')}`);
+  // Ten turns and still asking: an assertion, so a loop that never ends fails as one and not as a crash.
+  expect({ stillAsking: missingReads(write, reads), asked }).toEqual({ stillAsking: [], asked });
+  return { reads, asked };
 }
 
 const TABLES = [general, parts, money, list];
