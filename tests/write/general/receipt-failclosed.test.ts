@@ -158,7 +158,9 @@ const LINES: [string, (intent: Json) => Json][] = [
   ['an update with no id', line({ id: null, key: KEY.replace('6101', 'new') })],
   ['an update with no SyncToken', line({ sync_token: null, key: KEY.replace(':5:', ':0:') })],
   ['a create with an id', line({ op: 'create', sync_token: null, key: KEY.replace(':5:', ':0:') })],
-  ['a create with a SyncToken', line({ op: 'create', id: null, key: KEY.replace('6101', 'new') })],
+  // A SyncToken of '0' makes the key a create's own (new:0), so only the make check refuses these two.
+  ['a create with a SyncToken', line({ op: 'create', id: null, sync_token: '0', key: KEY.replace('6101:5', 'new:0'), before: {} })],
+  ['a reversal with a SyncToken', line({ op: 'reverse', id: null, sync_token: '0', key: KEY.replace('6101:5', 'new:0'), undo_of: KEY, before: {} })],
   ['a create with a before', line({ op: 'create', id: null, sync_token: null, key: KEY.replace('6101:5', 'new:0'), before: { EntityRef: {} } })],
   ['a reason that isn’t text', line({ reason: null })],
   ['fields that aren’t a list', line({ fields: 'EntityRef' })],
