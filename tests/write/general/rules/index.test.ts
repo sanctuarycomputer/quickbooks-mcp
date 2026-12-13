@@ -147,6 +147,13 @@ describe('A1.6: missingReads lists all a write needs, and ends', () => {
     expect(missingReads(createWhole('Bill', { void: true }), {})).toEqual([]);
   });
 
+  it('a rename of a customer not made asks created, never invoices (T4-11)', () => {
+    const write = update('Customer', stored('Customer'), { DisplayName: 'Beta Studio' });
+    const { asked } = fed(write, { ...allReads('Customer'), created: { created: false, settled_by: null } });
+    expect(asked).toContain('created');
+    expect(asked.filter((read) => read.startsWith('invoices'))).toEqual([]);
+  });
+
   it("a phone edit of a customer asks for nothing but the company's close date", () => {
     const write = update('Customer', stored('Customer'), { PrimaryPhone: { FreeFormNumber: '555' } });
     expect(fed(write, allReads('Customer')).asked).toEqual(['accountingInfoPrefs']);

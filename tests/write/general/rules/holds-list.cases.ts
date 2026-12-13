@@ -112,6 +112,8 @@ const CUSTOMER: Case[] = [
   { name: 'customer: an inactive one with no CompanyName, DisplayName Acme, made active beside ACME passes', write: ofCustomer(on, { CompanyName: undefined, DisplayName: 'Acme', Active: false }), reads: acme() },
   // T4-9: two conditions met at once answer the earlier.
   twin("customer: Notes given a token on one not made: token first", customer('token'), [ofCustomer({ Notes: tokens[0] }), notMade], [ofCustomer(phone)]),
+  // T4-11: a change on one not made is refused not-made before invoices are asked, though an Invoice names it.
+  twin('customer: DisplayName changed on one not made an Invoice names: not-made first', customer('not-made'), [ofCustomer({ DisplayName: 'Beta Studio' }), { ...notMade, ...named }], [ofCustomer(phone)]),
   twin('customer: CompanyName changed to a duplicate on one not made: not-made first', customer('not-made'), [ofCustomer({ CompanyName: 'Acme LLC' }), { ...acme(), ...notMade }], [ofCustomer(phone)]),
   twin('customer: CompanyName changed to a duplicate on a made one an Invoice names: invoiced first', customer('invoiced'), [ofCustomer({ CompanyName: 'Acme LLC' }), { ...acme(), ...named }], [ofCustomer(phone)]),
   { name: 'customer: a DisplayName beside ACME passes when a CompanyName is given', write: create('Customer', { CompanyName: 'Beta', DisplayName: 'Acme' }), reads: acme() },

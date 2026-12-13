@@ -208,6 +208,8 @@ const CREDITS: Case[] = [
   forVendor('55', paying(100, pays(100, ['Bill', '902']), pays('x', ['VendorCredit', '7'])), 'overpaid', 'a credit line Amount that is no number'),
   // T3-4: an amount whose cents are no safe number can't be shown to fit.
   forVendor('55', paying(1e308, pays(1e308, ['Bill', '902']), pays(-1e308, ['Bill', '902'])), 'overpaid', 'amounts whose cents are past a safe number'),
+  // T3-8: finite cents past a safe integer; the bill's balance is as large, so nothing else refuses it.
+  forVendor('55', paying(1e14, pays(1e14, ['Bill', '902'])), 'overpaid', 'an amount of 1e14, its cents finite but past a safe integer', { linkedBills: new Map([['902', { Id: '902', Balance: 1e14 }]]) }),
   forVendor('55', paying(100, pays(100, ['Bill', '905'])), 'overpaid', "a linked bill's Balance that is no number"),
   forVendor('55', paying(100.006, pays(100, ['Bill', '902'])), 'overpaid', 'a TotalAmt over by a cent'),
   { name: 'credits: a total within its bills, to the cent, passes', write: paying(100.004, pays(100.001, ['Bill', '902']))('55') },
