@@ -41,6 +41,17 @@ const LINE_PARTS: Case[] = [
     write: update('Bill', stored('Bill', { Line: [expense('77', { LineNum: 1 }, { BillableStatus: 'NotBillable' })] }), { Line: [expense('77')] }),
   },
   {
+    name: 'line-parts: a Deposit line with LineNum, which its strict line lacks, passes',
+    write: update('Deposit', stored('Deposit', { Line: [{ ...deposited('77'), LineNum: 1 }] }), { Line: [deposited('77')] }),
+  },
+  // Plan P4: one object stands for a list of it.
+  {
+    name: 'line-parts: an unknown line key on a stored Line that is one object',
+    write: update('Purchase', stored('Purchase', { Line: expense('77', { ProjectRef: { value: '5' } }) }), { Line: [expense('77')] }),
+    refused: parts('line'),
+    clean: { write: update('Purchase', stored('Purchase', { Line: expense('77') }), { Line: [expense('77')] }) },
+  },
+  {
     name: 'line-parts: a journal line NotBillable passes',
     write: update('JournalEntry', stored('JournalEntry', { Line: [journal('77', { BillableStatus: 'NotBillable' }), journal('10', { PostingType: 'Credit' })] }), { Line: [journal('77'), journal('10', { PostingType: 'Credit' })] }),
   },

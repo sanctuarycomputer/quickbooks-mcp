@@ -2,7 +2,7 @@
 // time, and a refused case carries its clean twin: the same write without the refused part, which every judge lets through.
 import { expect } from '@jest/globals';
 import { GENERAL_RULES } from '../../../../src/write/general/rules/index.js';
-import { afterWrite } from '../../../../src/write/general/rules/record.js';
+import { afterWrite, own } from '../../../../src/write/general/rules/record.js';
 import type { GeneralWrite, LineKeys, MapRead, Reads, Rec } from '../../../../src/write/general/rules/types.js';
 
 export type { GeneralWrite, MapRead, Reads, Rec };
@@ -56,7 +56,7 @@ export const allReads = (entity: string, over: Partial<Reads> = {}): Reads => ({
   accountingInfoPrefs: {},
   today: '2026-12-11',
   created: { created: true, settled_by: null },
-  ...(entity in LINE_KEYS ? { lineKeys: LINE_KEYS[entity] } : {}),
+  ...(own(LINE_KEYS, entity) === undefined ? {} : { lineKeys: LINE_KEYS[entity] }),
   accounts: new Map<string, Rec | null>([
     account('10', 'Bank'),
     account('20', 'Credit Card'),
