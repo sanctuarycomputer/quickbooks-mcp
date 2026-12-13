@@ -1,16 +1,20 @@
 // Sanctuary Computer (quickbooks-mcp-291): the guard probe: asks the guard's one decide whether a request would leave, and sends nothing.
 // Changed by Sanctuary Computer (quickbooks-mcp-293): `--mode write` asks write mode's dry decision instead.
-// node dist/guard-probe.js [--mode write] <METHOD> <URL> --realm <R> [--body <file>] [--header <k:v>]... [--stacks-url <u>] [--key <k>]... (--body and --header with --mode only)
+// Changed by Sanctuary Computer (quickbooks-mcp-432): `--mode write --general` asks the general tools' dry decision (contract 1.4 §25) instead.
+// node dist/guard-probe.js [--mode write [--general]] <METHOD> <URL> --realm <R> [--body <file>] [--header <k:v>]... [--stacks-url <u>] [--key <k>]... (--body and --header with --mode only)
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { decide, newCallRecord } from "./clients/guard-decide.js";
 import { decideDry } from "./write/guard-rules.js";
+import { decideGeneralDry } from "./write/general/guard.js";
 
 const USAGE = "usage: guard-probe <METHOD> <URL> --realm <R> [--stacks-url <u>] [--key <k>]...";
 const WRITE_USAGE =
   "usage: guard-probe --mode write <METHOD> <URL> --realm <R> [--body <file>] [--header <k:v>]... [--stacks-url <u>] [--key <k>]...";
 
-type Args = { method: string; url: string; realm: string; stacksUrl: string | undefined; keys: string[]; body: string | undefined; headers: Record<string, string> };
+const GENERAL_USAGE = WRITE_USAGE.replace("--mode write", "--mode write --general");
+
+type Args = { general: boolean; method: string; url: string; realm: string; stacksUrl: string | undefined; keys: string[]; body: string | undefined; headers: Record<string, string> };
 
 /** `--mode` in any form: write mode's flags and its usage string. Any but `--mode write`, once, is a usage error. */
 const isMode = (arg: string): boolean => arg === "--mode" || arg.startsWith("--mode=");
@@ -33,11 +37,17 @@ function parse(argv: readonly string[], write: boolean): Args | string {
   let mode: string | undefined;
   let bodyFile: string | undefined;
   let body: string | undefined;
+  let general = false;
   const headers: Array<[string, string]> = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith("--")) {
       positional.push(a);
+      continue;
+    }
+    if (write && a === "--general") {
+      if (general) return "--general given twice";
+      general = true;
       continue;
     }
     const known = a === "--realm" || a === "--stacks-url" || a === "--key" || (write && (a === "--mode" || a === "--body" || a === "--header"));
@@ -76,15 +86,15 @@ function parse(argv: readonly string[], write: boolean): Args | string {
     body = readText(bodyFile);
     if (body === undefined) return "--body is not a readable UTF-8 file";
   }
-  return { method: positional[0], url: positional[1], realm, stacksUrl, keys, body, headers: Object.fromEntries(headers) };
+  return { general, method: positional[0], url: positional[1], realm, stacksUrl, keys, body, headers: Object.fromEntries(headers) };
 }
 
-/** One line, `allow <rule>` (0), `allowed-with-capability <rule>` (0, write mode) or `refuse <rule>` (1); a usage error prints `usage: …` to err (2). */
+/** One line, `allow <rule>` (0), `allowed-with-capability <rule>` (0, write mode; then the form whose capability it needs, with --general) or `refuse <rule>` (1); a usage error prints `usage: …` to err (2). */
 export function runProbe(argv: readonly string[], out: (line: string) => void, err: (line: string) => void): 0 | 1 | 2 {
   const write = argv.some(isMode);
   const args = parse(argv, write);
   if (typeof args === "string") {
-    err(`${write ? WRITE_USAGE : USAGE} (${args})`);
+    err(`${write ? (argv.includes("--general") ? GENERAL_USAGE : WRITE_USAGE) : USAGE} (${args})`);
     return 2;
   }
   const record = newCallRecord();
@@ -96,8 +106,9 @@ export function runProbe(argv: readonly string[], out: (line: string) => void, e
   };
   if (write) {
     // Any company will do: the dry decision has no registry, so it asks only that the call has one.
-    const dry = decideDry({ method: args.method, url: args.url, headers: args.headers, data: args.body }, context, { company: () => "guard-probe" });
-    out(`${dry.answer} ${dry.rule}`);
+    const request = { method: args.method, url: args.url, headers: args.headers, data: args.body };
+    const dry = (args.general ? decideGeneralDry : decideDry)(request, context, { company: () => "guard-probe" });
+    out(`${dry.answer} ${dry.rule}${"form" in dry ? ` ${dry.form}` : ""}`);
     return dry.answer === "refuse" ? 1 : 0;
   }
   const decision = decide({ method: args.method, url: args.url }, context);
