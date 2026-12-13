@@ -341,15 +341,18 @@ describe('each condition on its own', () => {
     expect(ask(CREATE, { params: null }).decision).toMatchObject({ allow: true, rule: 'write-update' });
   });
 
-  it('the request is read once, so a getter can\'t answer the checks one URL and the send another', () => {
+  it('the request is read once, so a getter can\'t answer the checks one URL or body and the send another', () => {
     for (const method of ['POST', 'GET']) {
       let reads = 0;
       const url = method === 'POST' ? `${U}/vendor?${CREATE.query}` : `${U}/vendor/5101?minorversion=75`;
-      const request = { method, headers: {}, data: method === 'POST' ? JSON.stringify(V) : undefined, get url() { reads += 1; return url; } };
+      // A by-id read's empty body is compared three times if read from the request itself.
+      const data = method === 'POST' ? JSON.stringify(V) : '';
+      const request = { method, headers: {}, get data() { reads += 1; return data; }, get url() { reads += 1; return url; } };
       const registry = new Held().hold('vendor', JSON.stringify(V), { form: 'create', requestid: CREATE.requestid });
       expect(decideGeneral(request, context(), { company, registry })).toMatchObject({ allow: true });
       expect(decideGeneralDry(request, context(), { company })).toMatchObject({ rule: method === 'POST' ? 'write-update' : 'general-by-id' });
-      expect([method, reads]).toEqual([method, 2]);
+      // Once each for the real decision and the dry one: url and data, two reads each.
+      expect([method, reads]).toEqual([method, 4]);
     }
   });
 
