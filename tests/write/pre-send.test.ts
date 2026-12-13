@@ -1099,7 +1099,7 @@ describe('A2.14: a checked request can\'t be forged', () => {
   });
 
   it('pre-send.ts exports exactly these (SB2, E3)', () => {
-    expect(Object.keys(preSendModule).sort()).toEqual(['isChecked', 'preSend', 'ruleClosed', 'ruleLines', 'ruleStacksBill', 'ruleSubjectLine', 'ruleType']);
+    expect(Object.keys(preSendModule).sort()).toEqual(['checkGeneral', 'isChecked', 'preSend', 'ruleClosed', 'ruleLines', 'ruleStacksBill', 'ruleSubjectLine', 'ruleType']);
   });
 });
 

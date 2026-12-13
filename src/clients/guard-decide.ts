@@ -1,4 +1,5 @@
 // Sanctuary Computer (quickbooks-mcp-291): the guard's decision, contract 1.0 §6 (docs/contracts/quickbooks.md@1.0 in Stacksbot) plus the own rules.
+// Changed by Sanctuary Computer (quickbooks-mcp-432): `decide` takes the general tools' query bound (contract 1.4 §25); without one, nothing changes.
 // Pure: no network module, no axios. The adapter (src/http-guard.ts) and the probe (src/guard-probe.ts) share it.
 
 export type GuardRequest = { method?: string; url?: string; params?: unknown; headers?: Record<string, unknown>; data?: unknown };
@@ -15,6 +16,7 @@ export type RefuseRule =
   | "raw-text"
   | "entity-by-id"
   | "query"
+  | "query-limit"
   | "reports"
   | "quickbooks"
   | "stacks"
@@ -225,7 +227,7 @@ const isGet = (method: string) => /^GET$/i.test(method);
 const REALM_PATH = /^\/v3\/company\/([0-9]{1,20})\//;
 const ENTITY_BY_ID = /^[A-Za-z]+\/[0-9]+$/;
 
-function decideQuickbooks(req: GuardRequest, method: string, t: string, w: URL, ctx: GuardContext): Decision {
+function decideQuickbooks(req: GuardRequest, method: string, t: string, w: URL, ctx: GuardContext, maxQueries: number | undefined): Decision {
   const allow = (rule: AllowRule, extra: { entity?: string; resend?: 401 | 429 } = {}): Decision => ({ allow: true, rule, text: t, url: w.href, ...extra });
   if (!isGet(method)) return refuse("quickbooks");
   const record = ctx.callRecord();
@@ -259,6 +261,7 @@ function decideQuickbooks(req: GuardRequest, method: string, t: string, w: URL, 
     const statement = values.get("query");
     const entity = statement === undefined ? null : queryEntity(statement);
     if (entity === null) return refuse("query");
+    if (maxQueries !== undefined) return record.queries.length < maxQueries ? allow("query", { entity }) : refuse("query-limit");
     const counted = countQuery(record, entity, w.href);
     if (!counted.ok) return refuse("query");
     return allow("query", counted.resend === undefined ? { entity } : { entity, resend: counted.resend });
@@ -280,7 +283,8 @@ function decideStacks(req: GuardRequest, method: string, t: string, w: URL, ctx:
   return { allow: true, rule: "stacks", text: t, url: w.href };
 }
 
-export function decide(req: GuardRequest, ctx: GuardContext): Decision {
+/** With `maxQueries`, a call may make that many queries, of any entity and repeated or not, in place of one per entity; one more is `query-limit`. */
+export function decide(req: GuardRequest, ctx: GuardContext, maxQueries?: number): Decision {
   try {
     const { method, url } = req;
     if (typeof method !== "string" || typeof url !== "string") return refuse("guard-error");
@@ -293,7 +297,7 @@ export function decide(req: GuardRequest, ctx: GuardContext): Decision {
     // Step 5b: the head as given, compared whole, for the two allowed hosts.
     if (w.hostname === QBO_HOST) {
       if (!t.startsWith(QBO_HEAD)) return refuse("raw-text");
-      return decideQuickbooks(req, method, t, w, ctx);
+      return decideQuickbooks(req, method, t, w, ctx, maxQueries);
     }
     const stacks = readStacks(ctx.stacksUrl);
     if (stacks.kind === "none") return refuse("refused");
