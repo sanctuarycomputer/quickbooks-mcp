@@ -63,3 +63,6 @@ export const afterWrite = (fetched: Rec | null, fields: Rec, clears: readonly st
 /** A read by id: each id asked for, null where no record has it, so a judge tells a record QuickBooks has none of apart from one not yet asked for. */
 export const byId = (ids: readonly string[], found: readonly Rec[]): Map<string, Rec | null> =>
   new Map(ids.map((id) => [idKey(id), found.find((record) => idKey(text(record.Id)) === idKey(id)) ?? null]));
+
+/** A table's own entry for a key, never one every object inherits, such as `constructor`. */
+export const own = <T>(table: Readonly<Record<string, T>>, key: string): T | undefined => (Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined);

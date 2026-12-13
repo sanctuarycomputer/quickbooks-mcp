@@ -210,7 +210,25 @@ const RENAMES: Case[] = [
   { name: 'an account renamed', write: update('Account', stored('Account'), { Name: 'Software Two' }) },
 ];
 
-export const CASES: Case[] = [...ENTITY, ...FIELD, ...CLOSED, ...INACTIVE, ...STANDING, ...MASKED, ...RENAMES];
+// A rule that names an entity decides it alone (reviews/task-1.md T1-1, T1-2), and a name an object already has is no entity (T1-3).
+const NAMED: Case[] = [
+  {
+    name: 'masked: a sparse Vendor update over TaxIdentifier',
+    write: update('Vendor', stored('Vendor', { TaxIdentifier: 'masked' }), phone, { form: 'sparse' }),
+    refused: masked,
+    clean: { write: update('Vendor', stored('Vendor', { TaxIdentifier: '' }), phone, { form: 'sparse' }) },
+  },
+  { name: 'account-type: a Class update giving Classification passes', write: update('Class', klass, { Classification: 'Expense' }) },
+  { name: 'item-accounts: an Account update giving IncomeAccountRef passes', write: update('Account', stored('Account'), { IncomeAccountRef: { value: '40' } }) },
+  ...['constructor', 'toString', '__proto__', 'hasOwnProperty'].map((name): Case => ({
+    name: `entity: ${name} is no entity, refused by judgeEntity alone`,
+    write: { entity: name, op: 'update', fields: { Active: false, QtyOnHand: 1 }, form: 'sparse', after: { Id: '1', Active: false, QtyOnHand: 1 }, fetched: { Id: '1', Active: true } },
+    refused: entity('entity'),
+    clean: { write: update('Class', klass, off) },
+  })),
+];
+
+export const CASES: Case[] = [...ENTITY, ...FIELD, ...CLOSED, ...INACTIVE, ...STANDING, ...MASKED, ...RENAMES, ...NAMED];
 
 export const LOOKUPS: Lookup[] = [
   ...['Purchase', 'Account'].map((name): Lookup => ({

@@ -1,6 +1,6 @@
 // Sanctuary Computer (quickbooks-mcp-442): the judges' shared helpers, each by itself (plan P1, P3, P4).
 import { describe, it, expect } from '@jest/globals';
-import { afterWrite, byId, changed, isMoney, listOf, look, made, records, refKey, refuse, setsInactive, text, unread } from '../../../../src/write/general/rules/record.js';
+import { afterWrite, byId, changed, isMoney, listOf, look, made, own, records, refKey, refuse, setsInactive, text, unread } from '../../../../src/write/general/rules/record.js';
 import type { GeneralWrite, Rec } from '../../../../src/write/general/rules/types.js';
 
 const write = (fields: Rec, fetched: Rec | null, clears: string[] = []): GeneralWrite => ({
@@ -126,5 +126,11 @@ describe('the judges\' helpers (442)', () => {
   it('byId holds each id asked for, by its digits without leading zeros, null where no record has it', () => {
     const [a, b] = [{ Id: '32' }, { Id: '044' }];
     expect([...byId(['032', '44', '9'], [a, b, { Id: '7' }])]).toEqual([['32', a], ['44', b], ['9', null]]);
+  });
+
+  it('own reads a table\'s own entries only, never what every object inherits', () => {
+    const table: Record<string, number> = { a: 1 };
+    expect(own(table, 'a')).toBe(1);
+    for (const key of ['b', 'constructor', 'toString', '__proto__', 'hasOwnProperty']) expect(own(table, key)).toBeUndefined();
   });
 });

@@ -1,7 +1,7 @@
 // Sanctuary Computer (quickbooks-mcp-442): the rules about the record itself, contract 1.4 §24's General rules
 // (docs/contracts/quickbooks.md in Stacksbot). Pure: no network, no clock, nothing given is changed.
 import { ruleClosed, type RuleAnswer } from "../../rules.js";
-import { changed, isMoney, made, refuse, setsInactive, text, unread } from "./record.js";
+import { changed, isMoney, made, own, refuse, setsInactive, text, unread } from "./record.js";
 import type { GeneralWrite, Reads } from "./types.js";
 
 const LISTS: readonly string[] = ["Vendor", "Customer", "Account", "Class", "Item"];
@@ -30,12 +30,15 @@ const OPENING: Readonly<Record<string, readonly string[]>> = {
 };
 
 export function judgeField({ entity, fields }: GeneralWrite): RuleAnswer {
-  const refused = [...ACTS, ...(OPENING[entity] ?? [])];
+  const refused = [...ACTS, ...(own(OPENING, entity) ?? [])];
   const key = Object.keys(fields).find((name) => refused.includes(name) || (name === "EmailStatus" && fields.EmailStatus !== "NotSet"));
   return key === undefined ? null : refuse("write:field", { case: "field", field: key });
 }
 
-/** `ruleClosed` refuses this date only when the company's close date is itself no date. */
+/**
+ * `ruleClosed` refuses this date only when the company's close date is itself no date, or is this very day, the last a date can name:
+ * nothing is written after that, so taking it as no date refuses nothing that could pass.
+ */
 const FAR_OFF = { TxnDate: "9999-12-31" };
 
 /** No exceptions (q-20261209-012236935). A close date that can't be read stops every write, a list record's too (spec D15). */
@@ -65,11 +68,12 @@ export function judgeInactive(write: GeneralWrite, reads: Reads): RuleAnswer {
   const { entity, op, fetched } = write;
   if (!setsInactive(write)) return null;
   if (op === "create") return refuse("write:inactive", { case: "create" });
-  if (fetched === null) return null; // judgeEntity refused it
+  // Nothing stored: judgeEntity refuses an update with none, and a reversal makes a money record, which has no Active of its own.
+  if (fetched === null) return null;
   const stacksbots = made(reads);
   if (stacksbots === undefined) return unread("write:inactive", "created");
   if (!stacksbots) return refuse("write:inactive", { case: "not-made" });
-  const balances = BALANCES[entity];
+  const balances = own(BALANCES, entity);
   if (balances === undefined) return null;
   if (fetched[balances.own] !== 0) return refuse("write:account-balance", { case: "balance" });
   const rollup = balances.rollup === undefined ? undefined : fetched[balances.rollup];
