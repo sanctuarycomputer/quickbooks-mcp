@@ -3,12 +3,13 @@
 // CRLF made LF (a Windows checkout writes CRLF; plan ruling d-20261127-044022509). The byte-for-byte check is verification.md's diff -r.
 // quickbooks-mcp-403: contract 1.3 (scripts-355) adds five tool-results/ files and boundaries.json, and three pairs to name-fold.json;
 // the manifest names the two copied files too, and its source is the home commit they were copied from.
+// quickbooks-mcp-445: contract 1.4's fixtures (scripts-431), docs/contracts/quickbooks-general/ whole, are general/ here (GD5).
 import { createHash } from 'crypto';
 import { readdirSync, readFileSync, statSync } from 'fs';
 import { fileURLToPath } from 'url';
 
 const FAKES = fileURLToPath(new URL('../fakes/', import.meta.url));
-const DIRS = ['tool-calls', 'tool-results', 'receipt-cmd', 'sweep-stamp'];
+const DIRS = ['tool-calls', 'tool-results', 'receipt-cmd', 'sweep-stamp', 'general'];
 const FILES = ['name-fold.json', 'boundaries.json'];
 const V13 = [
   'tool-results/search_accounts/truncated-rows.json',
@@ -38,7 +39,7 @@ function walk(dir: string): string[] {
 describe('A3.1: the copied fixtures', () => {
   const manifest: { source: string; files: Record<string, string> } = JSON.parse(readFileSync(FAKES + 'manifest.json', 'utf8'));
 
-  it('names the four directories and the two copied files and nothing else', () => {
+  it('names the five directories and the two copied files and nothing else', () => {
     expect([...new Set(Object.keys(manifest.files).map((rel) => rel.split('/')[0]))].sort()).toEqual([...DIRS, ...FILES].sort());
     expect(manifest.source).toMatch(/^[0-9a-f]{40}$/);
   });
