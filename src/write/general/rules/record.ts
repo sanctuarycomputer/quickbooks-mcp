@@ -60,6 +60,6 @@ export const records = ({ after, fetched }: GeneralWrite): Rec[] => (fetched ===
 export const afterWrite = (fetched: Rec | null, fields: Rec, clears: readonly string[]): Rec =>
   Object.fromEntries(Object.entries({ ...fetched, ...fields }).filter(([key]) => !clears.includes(key)));
 
-/** A read by id: each id asked for, null where no record has it, so a judge can tell "QuickBooks has none" from "not asked". */
+/** A read by id: each id asked for, null where no record has it, so a judge tells a record QuickBooks has none of apart from one not yet asked for. */
 export const byId = (ids: readonly string[], found: readonly Rec[]): Map<string, Rec | null> =>
   new Map(ids.map((id) => [idKey(id), found.find((record) => idKey(text(record.Id)) === idKey(id)) ?? null]));
