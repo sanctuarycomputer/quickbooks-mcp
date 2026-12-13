@@ -104,6 +104,13 @@ it('446: an Id or SyncToken that is undefined is none, as JSON drops it, in the 
   }
 });
 
+it('446: an Id or SyncToken only inherited is none, as JSON leaves it out (T23-1)', () => {
+  for (const key of ['Id', 'SyncToken']) {
+    const body = Object.assign(Object.create({ [key]: SPARSE[key as 'Id'] }) as Record<string, unknown>, without(SPARSE, key));
+    expect(selfCheck({ body, fetched: without(fetched(), key), changes: { PrivateNote: 'new' }, form: 'sparse' })).toStrictEqual(diff(key));
+  }
+});
+
 it('446: only sparse: true is sparse, not a value that is merely truthy (T2-4)', () => {
   expect(check({ ...SPARSE, sparse: 1 }, { PrivateNote: 'new' }, 'sparse')).toEqual({ same: false, fields: expect.arrayContaining(['sparse']) });
 });
