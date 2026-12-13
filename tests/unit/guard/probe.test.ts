@@ -181,7 +181,7 @@ describe('one decide (A2.3)', () => {
   const importsOf = (file: string) => specifiers(fs.readFileSync(path.join(ROOT, file), 'utf8'));
 
   it('guard-probe.ts imports only node:fs and node:url (to find its own path) and ./clients/guard-decide.js', () => {
-    expect(importsOf('src/guard-probe.ts')).toEqual(['node:fs', 'node:url', './clients/guard-decide.js', './write/guard-rules.js']);
+    expect(importsOf('src/guard-probe.ts')).toEqual(['node:fs', 'node:url', './clients/guard-decide.js', './write/guard-rules.js', './write/general/guard.js']);
     // TK5: and only the one name the ruling allows from each builtin
     const text = fs.readFileSync(path.join(ROOT, 'src', 'guard-probe.ts'), 'utf8');
     expect(text.match(/^import .*$/gm)).toEqual([
@@ -189,6 +189,7 @@ describe('one decide (A2.3)', () => {
       'import { fileURLToPath } from "node:url";',
       'import { decide, newCallRecord } from "./clients/guard-decide.js";',
       'import { decideDry } from "./write/guard-rules.js";',
+      'import { decideGeneralDry } from "./write/general/guard.js";',
     ]);
   });
 
@@ -198,7 +199,7 @@ describe('one decide (A2.3)', () => {
 
   it('neither file names axios, node-quickbooks or a network module', () => {
     const banned = ['axios', 'node-quickbooks', 'http', 'https', 'net', 'tls', 'dns', 'http2'];
-    for (const f of ['src/guard-probe.ts', 'src/clients/guard-decide.ts', 'src/write/guard-rules.ts', 'src/write/canonical.ts']) {
+    for (const f of ['src/guard-probe.ts', 'src/clients/guard-decide.ts', 'src/write/guard-rules.ts', 'src/write/general/guard.ts', 'src/write/canonical.ts']) {
       const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
       const named = banned.filter((b) => new RegExp(`["'\`](?:node:)?${b}(?:/[^"'\`]*)?["'\`]`).test(text));
       expect({ f, named }).toEqual({ f, named: [] });

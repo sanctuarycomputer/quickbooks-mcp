@@ -388,6 +388,72 @@ describe('the flags', () => {
   });
 });
 
+// 432: `--general` asks the general tools' rules (contract 1.4 §25). Without it every case above is as it was.
+describe('--mode write --general', () => {
+  const RID = '7953021259df362b13c7e60028aa7ce43f8c69a2';
+  const INCLUDE = 'include=donotupdateaccountontxns';
+  const CREATE = `${U}/vendor?minorversion=75&requestid=${RID}`;
+  const update = (entity: string) => `${U}/${entity}?operation=update&minorversion=75&requestid=${RID}`;
+  const full = JSON.stringify({ Id: '7', SyncToken: '2', sparse: false });
+  const sparse = JSON.stringify({ Id: '7', SyncToken: '2', sparse: true });
+  const query = `${U}/query?query=select%20*%20from%20Invoice%20maxresults%2020&minorversion=75`;
+  const CASES: Array<[string, string, string, string | undefined, string]> = [
+    ['a create', 'POST', CREATE, '{"DisplayName":"x"}', 'allowed-with-capability write-update create'],
+    ['a full-record update', 'POST', update('purchase'), full, 'allowed-with-capability write-update update'],
+    ['a sparse update', 'POST', update('customer'), sparse, 'allowed-with-capability write-update update'],
+    ['a clearing update', 'POST', update('customer'), full, 'allowed-with-capability write-update clearing'],
+    ['an item update', 'POST', `${update('item')}&${INCLUDE}`, full, 'allowed-with-capability write-update update'],
+    ['an item update without include', 'POST', update('item'), full, 'refuse item-include'],
+    ['a delete', 'POST', update('purchase').replace('=update', '=delete'), full, 'refuse write-update'],
+    ['a void', 'POST', `${update('purchase')}&include=void`, full, 'refuse write-update'],
+    ['a send', 'POST', update('purchase').replace('/purchase', '/purchase/7/send'), full, 'refuse write-update'],
+    ['categorize\'s own update, with no requestid', 'POST', UPDATE, B, 'refuse write-update'],
+    ['a vendor by id', 'GET', `${U}/vendor/5?minorversion=75`, undefined, 'allow general-by-id'],
+    ['a payment by id', 'GET', `${U}/payment/5?minorversion=75`, undefined, 'refuse entity-by-id'],
+    ['a query', 'GET', query, undefined, 'allow general-query'],
+  ];
+  const argv = (method: string, url: string, body: string | undefined) => [method, url, '--realm', REALM, ...(body === undefined ? [] : ['--body', file(body)])];
+
+  it.each(CASES)('%s: %s %s', (_name, method, url, body, line) => {
+    expect(ask(method, url, body, ['--general'])).toBe(line);
+  });
+
+  // Without the flag nothing changes: each case answers as fork main 2e1980a's built probe did (supervisor ruling m-20261213-022441648).
+  const MAIN: Record<string, string> = {
+    ...Object.fromEntries(CASES.map(([name]) => [name, 'refuse write-update'])),
+    "categorize's own update, with no requestid": 'allowed-with-capability write-update',
+    'a vendor by id': 'refuse entity-by-id',
+    'a payment by id': 'refuse entity-by-id',
+    'a query': 'allow query',
+  };
+  it.each(CASES)('without --general, %s answers as on main', (name, method, url, body) => {
+    expect(ask(method, url, body)).toBe(MAIN[name]);
+  });
+
+  it('the built file prints the same, sends nothing and exits by the answer', () => {
+    assertFreshBuild();
+    for (const [name, method, url, body, line] of CASES) {
+      const r = spawnSync(process.execPath, ['--import', pathToFileURL(path.join(ROOT, 'tests', 'fixtures', 'no-network.mjs')).href, path.join(ROOT, 'dist', 'guard-probe.js'), '--mode', 'write', '--general', ...argv(method, url, body)], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH ?? '', ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) },
+        timeout: 50000,
+      });
+      expect([name, r.status, r.stdout, r.stderr]).toEqual([name, line.startsWith('refuse ') ? 1 : 0, `${line}\n`, '']);
+    }
+  });
+
+  it('is a flag of write mode only, given once, anywhere, with a usage line of its own', () => {
+    const GENERAL_USAGE = WRITE_USAGE.replace('--mode write', '--mode write --general');
+    const rest = argv('GET', `${U}/vendor/5?minorversion=75`, undefined);
+    expect(probe([...rest, '--general'])).toEqual(usage('unknown flag --general', READ_USAGE));
+    expect(probe(['--general', '--mode', 'write', ...rest])).toEqual({ code: 0, out: ['allow general-by-id'], err: [] });
+    expect(probe([...rest, '--mode', 'write', '--general'])).toEqual({ code: 0, out: ['allow general-by-id'], err: [] });
+    expect(probe(['--mode', 'write', '--general', ...rest, '--general'])).toEqual(usage('--general given twice', GENERAL_USAGE));
+    expect(probe(['--mode', 'write', '--general'])).toEqual(usage('missing METHOD', GENERAL_USAGE));
+  });
+});
+
 describe('what the probe imports (PC3)', () => {
   const text = (f: string) => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
   /** Every import, re-export, import() and require() with a literal, by TypeScript's own scan. */
@@ -411,11 +477,12 @@ describe('what the probe imports (PC3)', () => {
   it('guard-rules.ts imports exactly the decision and the hash; canonical.ts exactly node:crypto', () => {
     expect(importsOf('src/write/guard-rules.ts')).toEqual(['../clients/guard-decide.js', './canonical.js']);
     expect(importsOf('src/write/canonical.ts')).toEqual(['node:crypto']);
+    expect(importsOf('src/write/general/guard.ts')).toEqual(['../../clients/guard-decide.js', '../guard-rules.js']);
   });
 
-  it('guard-probe.ts reaches these four files and these three builtins, no network module among them', () => {
+  it('guard-probe.ts reaches these five files and these three builtins, no network module among them', () => {
     expect(closure('src/guard-probe.ts')).toEqual({
-      local: ['src/clients/guard-decide.ts', 'src/guard-probe.ts', 'src/write/canonical.ts', 'src/write/guard-rules.ts'],
+      local: ['src/clients/guard-decide.ts', 'src/guard-probe.ts', 'src/write/canonical.ts', 'src/write/general/guard.ts', 'src/write/guard-rules.ts'],
       other: ['node:crypto', 'node:fs', 'node:url'],
     });
   });
