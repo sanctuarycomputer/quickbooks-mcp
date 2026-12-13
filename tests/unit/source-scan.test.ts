@@ -241,6 +241,8 @@ describe('A3.3: the call store is the only holder and reader of company identity
       'src/write/mode.ts: currentCall()', // the same
       'src/write/pre-send.ts: currentCall()', // the pre-send check's call, whose failure it reads
       'src/write/pre-send.ts: call.company', // compared with the input's company, which must be the call's
+      'src/write/pre-send.ts: currentCall()', // checkGeneral's call (432)
+      'src/write/pre-send.ts: call.company', // compared with the general input's company, the same
       'src/write/results.ts: change.company', // the change item's company, the call's as the change flow gives it, written into the success
       'src/write/write-check.ts: currentCall()', // thisCall(): the current call, read by each step below (298)
       'src/write/write-check.ts: thisCall().company', // decideDry's company callback: the call's, read when asked (D5)
