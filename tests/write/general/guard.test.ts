@@ -247,7 +247,7 @@ describe('each condition on its own', () => {
     ['a /send path with no id', PURCHASE, { path: 'purchase/send' }],
     ['an id segment', PURCHASE, { path: 'purchase/6101' }],
     ['a trailing slash', CREATE, { path: 'vendor/' }],
-    ['a capital', CREATE, { path: 'Vendor' }],
+    ['a capital', CREATE, { path: 'Vendor', cap: { entity: 'Vendor' } }],
     ['an encoded letter', CREATE, { path: '%76endor' }],
     ['a doubled slash', CREATE, { path: '/vendor' }],
     ['a dot segment', CREATE, { path: 'x/../vendor' }],
@@ -286,6 +286,8 @@ describe('each condition on its own', () => {
     ['a leading space', CREATE, { url: ` ${U}/vendor?${CREATE.query}` }],
     ['outside a call', CREATE, { ctx: { callRecord: () => undefined } }],
     ['a call with no company', CREATE, { company: () => undefined }],
+    ['a call whose company is not a string', CREATE, { company: () => 5 as unknown as string, cap: { company: 5 as unknown as string } }],
+    ['a realm check that answers 1, not true', CREATE, { ctx: { allowedRealm: () => 1 as unknown as boolean } }],
     ['a call whose company is empty', CREATE, { company: () => '', cap: { company: '' } }],
     ['no capability', CREATE, { cap: null }],
     ['a capability for a body since changed', CREATE, { cap: { body: JSON.stringify({ DisplayName: 'x' }) } }],
@@ -335,6 +337,22 @@ describe('each condition on its own', () => {
     expect(decide(request, context()).allow).toBe(false);
   });
 
+  it('a POST whose params are null has none', () => {
+    expect(ask(CREATE, { params: null }).decision).toMatchObject({ allow: true, rule: 'write-update' });
+  });
+
+  it('the request is read once, so a getter can\'t answer the checks one URL and the send another', () => {
+    for (const method of ['POST', 'GET']) {
+      let reads = 0;
+      const url = method === 'POST' ? `${U}/vendor?${CREATE.query}` : `${U}/vendor/5101?minorversion=75`;
+      const request = { method, headers: {}, data: method === 'POST' ? JSON.stringify(V) : undefined, get url() { reads += 1; return url; } };
+      const registry = new Held().hold('vendor', JSON.stringify(V), { form: 'create', requestid: CREATE.requestid });
+      expect(decideGeneral(request, context(), { company, registry })).toMatchObject({ allow: true });
+      expect(decideGeneralDry(request, context(), { company })).toMatchObject({ rule: method === 'POST' ? 'write-update' : 'general-by-id' });
+      expect([method, reads]).toEqual([method, 2]);
+    }
+  });
+
   it('a POST with params is left to 291\'s rules, which refuse it', () => {
     const { decision, request, left } = ask(CREATE, { params: { a: 1 } });
     expect([decision, left]).toEqual([{ match: false }, 1]);
@@ -365,6 +383,7 @@ describe('the by-id reads', () => {
     ['a further segment', `${U}/vendor/5/pdf?minorversion=75`],
     ['a fragment', `${U}/vendor/5?minorversion=75#x`],
     ['http', `${U.replace('https:', 'http:')}/vendor/5?minorversion=75`],
+    ['a newline after it', `${U}/vendor/5?minorversion=75\n`],
   ])('%s is refused', (_name, url) => {
     const own = byId({ url });
     expect('match' in own ? decide({ method: 'GET', url }, context()).allow : own.allow).toBe(false);
@@ -376,6 +395,17 @@ describe('the by-id reads', () => {
     expect(byId({ headers: { 'x-api-key': 'k' } })).toEqual(refused('credential-crossing'));
     expect(byId({ data: 'x' })).toEqual(refused('body'));
     for (const data of [null, '']) expect(byId({ data })).toMatchObject({ allow: true });
+    expect(byId({}, { allowedRealm: () => 1 as unknown as boolean })).toEqual(refused('general-by-id'));
+    expect(byId({ params: null })).toMatchObject({ allow: true, rule: 'general-by-id' });
+  });
+
+  it.each(['PUT', 'PATCH', 'DELETE', 'HEAD', 'XGET', 'GETX', 'GET '])('%s of a by-id URL is not one: 291\'s rules refuse it', (method) => {
+    expect(byId({ method })).toEqual({ match: false });
+    expect(decide({ method, url: `${U}/vendor/5101?minorversion=75` }, context()).allow).toBe(false);
+  });
+
+  it('a lower-case get is one, as 291 reads a method', () => {
+    expect(byId({ method: 'get' })).toMatchObject({ allow: true, rule: 'general-by-id' });
   });
 
   it('one with params is left to 291\'s rules, which refuse it: http-guard.ts could not send it', () => {
