@@ -32,8 +32,8 @@ export function compareStored(sent: Sent, stored: unknown, row: CompareRow): Dif
   const renamed = (path: readonly string[], before: Side, after: Side): boolean =>
     moves(path) && isName(path) && changes.Active === false && typeof before?.value === "string" && after?.value === before.value + DELETED;
 
-  /** `within`: the write sent the field this path is in. `said`: it sent this very path, which is then always compared, the suffix aside. */
-  const walk = (path: readonly string[], expected: Side, after: Side, within: boolean, said: boolean): void => {
+  /** `within`: the write sent the field this path is in. `said`: it sent this very path, which is then always compared, the suffix aside. `item`: this is a list's item, which is no reference. */
+  const walk = (path: readonly string[], expected: Side, after: Side, within: boolean, said: boolean, item = false): void => {
     if (renamed(path, expected, after)) return;
     if (!said) {
       if (listed(row.derived, path) || (moves(path) && !isName(path))) return;
@@ -42,9 +42,9 @@ export function compareStored(sent: Sent, stored: unknown, row: CompareRow): Dif
     }
     const [a, b] = [expected?.value, after?.value];
     if (Array.isArray(a) && Array.isArray(b) && a.length === b.length) {
-      a.forEach((item, i) => walk(path, { value: item }, { value: b[i] }, within, said));
+      a.forEach((item, i) => walk(path, { value: item }, { value: b[i] }, within, said, true));
     } else if (isRecord(a) && isRecord(b)) {
-      const unnamed = within && isReference(path[path.length - 1], a);
+      const unnamed = within && isReference(path[path.length - 1], a) && !item;
       for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
         if (!(unnamed && key === "name")) walk([...path, key], side(a, key), side(b, key), within, within && has(a, key));
       }
