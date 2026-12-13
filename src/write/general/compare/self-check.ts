@@ -20,7 +20,7 @@ export function selfCheck({ body, fetched, changes, form }: SelfCheck): Differen
     const wanted = has(from, key) && from[key] !== CLEAR;
     if (wanted !== has(body, key) || (wanted && !sameJson(body[key], from[key]))) names.add(key);
     // The two that say which record it is belong in every body, even one built from a record that lacks them; an undefined one is none, as JSON drops it.
-    if ((key === "Id" || key === "SyncToken") && body[key] === undefined) names.add(key);
+    if ((key === "Id" || key === "SyncToken") && (!has(body, key) || body[key] === undefined)) names.add(key);
   }
   return difference(names);
 }
