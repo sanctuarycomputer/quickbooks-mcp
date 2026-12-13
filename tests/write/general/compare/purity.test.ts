@@ -33,4 +33,14 @@ describe('446: the forms, the self-check and the compare are pure', () => {
     const text = 'import a from "fs";\nimport b from "../../client.js";\nexport * from "node:http";\nawait import("./x.js");\nfetch(process.env.X);\nnew WebSocket(u);\nglobal["x"];\nMath.random();\n// require';
     expect(reaches(text)).toEqual(['fs', '../../client.js', 'node:http', 'import()', 'fetch', 'process', 'WebSocket', 'global', 'random']);
   });
+
+  it.each(OUT)('the scan finds %s on its own', (name) => {
+    expect(reaches(`${name};`)).toEqual([name]);
+  });
+
+  it('the scan finds an import = require, and a path that leaves the folder however it is spelled (T4-1, T4-2)', () => {
+    expect(reaches('import fs = require("fs");')).toEqual(['fs']);
+    expect(reaches('import a from "./../client.js";\nimport b from "./x/y.js";\nimport c from "./form.ts";')).toEqual(['./../client.js', './x/y.js', './form.ts']);
+    expect(reaches('import { a } from "./record.js";\nexport { b } from "./self-check.js";')).toEqual([]);
+  });
 });
