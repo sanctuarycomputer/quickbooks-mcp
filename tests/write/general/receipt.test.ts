@@ -203,8 +203,20 @@ describe('A3: the general fake receipt command', () => {
     expect(fake.log().map(({ refused }) => refused)).toEqual([false, false]);
   });
 
+  it('takes the text home’s command takes: a code and intuit_tid by its patterns, a diff in order with a name repeated, a key of new:0', async () => {
+    const fake = generalFake();
+    await ask(fake, failed({ code: 'Stale_Object-6000', intuit_tid: 'a1-b2' }));
+    await ask(fake, diffed(['EntityRef', 'Line:1.2', 'Line:1.2', 'TxnDate']));
+    await ask(fake, { ...sent(), key: OTHER_KEY.replace('6101:5', 'new:0'), id_after: '7' });
+    await ask(fake, { ...good(), op: 'restore', undo_of: OTHER_KEY.replace('6101:5', 'new:0') });
+    expect(fake.log().map(({ refused }) => refused)).toEqual([false, false, false, false]);
+  });
+
   const good = () => generalVector('intent-update-ok.json').request;
   const sent = () => generalVector('outcome-sent.json').request;
+  const failed = (error: object) => ({ ...sent(), result: 'failed', sync_token_after: null, error });
+  const diffed = (diff: unknown[]) => ({ ...sent(), result: 'sent-diff', diff });
+  const NEW_5 = 'quickbooks-write:garden3d:g:purchase:new:5:1';
   it.each<[string, () => unknown]>([
     ['no family', () => ({ ...good(), family: undefined })],
     ['another family', () => ({ ...good(), family: 'categorize' })],
@@ -237,6 +249,21 @@ describe('A3: the general fake receipt command', () => {
     ['a diff on a sent outcome', () => ({ ...sent(), diff: ['TxnDate'] })],
     ['a sent-diff with no diff', () => ({ ...sent(), result: 'sent-diff' })],
     ['an error on a sent outcome', () => ({ ...sent(), error: { code: '1', intuit_tid: null } })],
+    // spec-4 S13: an outcome's text reaches an Audit row only by home's command's patterns (write-receipt.mjs FAULT_CODE, INTUIT_TID, DIFF_NAME).
+    ['an error code that is a number', () => failed({ code: 6000, intuit_tid: null })],
+    ['an empty error code', () => failed({ code: '', intuit_tid: null })],
+    ['an error code with a space', () => failed({ code: '60 00', intuit_tid: null })],
+    ['an intuit_tid that is a number', () => failed({ code: '6000', intuit_tid: 5 })],
+    ['an intuit_tid with a space', () => failed({ code: '6000', intuit_tid: 'tid 1' })],
+    ['an empty diff name', () => diffed([''])],
+    ['a diff name with a space', () => diffed(['Txn Date'])],
+    ['an outcome key of new with a SyncToken', () => ({ ...sent(), key: NEW_5, id_after: '7' })],
+    ['an undo_of of new with a SyncToken', () => ({ ...good(), op: 'restore', undo_of: NEW_5 })],
+    // spec-4 S14: rules the draft already kept, each with its own case.
+    ['an error with a third key', () => failed({ code: '6000', intuit_tid: null, detail: 'x' })],
+    ['a sent-diff with an empty diff', () => diffed([])],
+    ['a diff out of order', () => diffed(['TxnDate', 'EntityRef'])],
+    ['a diff holding a number', () => diffed([5])],
     ['no object', () => [1]],
   ])('refuses a request with %s as bad-request', async (_what, request) => {
     const fake = generalFake({ intent: ['intent-update-ok.json'], lookup: ['lookup-ok.json'], outcome: ['outcome-sent.json'] });
