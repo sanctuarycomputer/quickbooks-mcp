@@ -83,6 +83,26 @@ describe('446: the sparse body differs outside the changes', () => {
   });
 });
 
+it('446: Id and SyncToken must be in every body, even when the fetched record lacks them (T2-1)', () => {
+  for (const key of ['Id', 'SyncToken']) {
+    const plain = without(fetched(), key);
+    expect(selfCheck({ body: without(FULL(), key), fetched: plain, changes: { PrivateNote: 'new' }, form: 'full-record' })).toStrictEqual(diff(key));
+    expect(selfCheck({ body: without(SPARSE, key), fetched: plain, changes: { PrivateNote: 'new' }, form: 'sparse' })).toStrictEqual(diff(key));
+    expect(selfCheck({ body: plain, fetched: plain, changes: {}, form: 'full-record' })).toStrictEqual(diff(key));
+    expect(selfCheck({ body: plain, fetched: plain, changes: {}, form: 'sparse' })).toStrictEqual(diff(key));
+  }
+});
+
+it('446: only sparse: true is sparse, not a value that is merely truthy (T2-4)', () => {
+  expect(check({ ...SPARSE, sparse: 1 }, { PrivateNote: 'new' }, 'sparse')).toEqual({ same: false, fields: expect.arrayContaining(['sparse']) });
+});
+
+it('446: a key is looked up as the record\'s own, never through Object\'s prototype (T2-5)', () => {
+  expect(check({ ...FULL(), ...JSON.parse('{"__proto__": {}}') }, { PrivateNote: 'new' }, 'full-record')).toStrictEqual(diff('__proto__'));
+  const own = { ...fetched(), toString: 'x' };
+  expect(selfCheck({ body: without(own, 'toString'), fetched: own, changes: { toString: CLEAR }, form: 'full-record' })).toStrictEqual(SAME);
+});
+
 it('446: a cleared field still in the body is named', () => {
   expect(check(fetched(), { PrivateNote: CLEAR }, 'full-record')).toStrictEqual(diff('PrivateNote'));
 });
