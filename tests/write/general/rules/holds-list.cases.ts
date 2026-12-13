@@ -80,6 +80,7 @@ const CUSTOMER: Case[] = [
   // The token.
   ...tokens.flatMap((token) => [
     twin(`customer: created with Notes ${token}`, customer('token'), [createWhole('Customer', { Notes: `Net 30\n${token}` })], [createWhole('Customer', { Notes: 'Net 30' })]),
+    twin(`customer: Notes changed to one with ${token} after a space`, customer('token'), [ofCustomer({ Notes: `Net 30 ${token}` })], [ofCustomer({ Notes: 'Net 30' })]),
     twin(`customer: Notes changed to ${token}`, customer('token'), [ofCustomer({ Notes: token })], [ofCustomer({ Notes: 'Net 30' })]),
     { name: `customer: a phone edit with Notes ${token} stored passes`, write: ofCustomer(phone, { Notes: token }), reads: { ...notMade, ...named } } as Case,
     { name: `customer: an inactive one with Notes ${token} left inactive passes`, write: ofCustomer(phone, { Notes: token, Active: false }) } as Case,
@@ -110,6 +111,8 @@ const CUSTOMER: Case[] = [
   { name: 'customer: created with DisplayName Bob and GivenName Acme beside ACME passes', write: create('Customer', { DisplayName: 'Bob', GivenName: 'Acme' }), reads: acme() },
   // T4-5: an update that gives no CompanyName is judged on none, not on its DisplayName.
   { name: 'customer: an inactive one with no CompanyName, DisplayName Acme, made active beside ACME passes', write: ofCustomer(on, { CompanyName: undefined, DisplayName: 'Acme', Active: false }), reads: acme() },
+  // A create names nothing yet: one made inactive is judgeInactive's alone, though an Invoice is read.
+  twin('customer: created inactive with an Invoice read', { judge: 'judgeInactive', reason: 'write:inactive', case: 'create' }, [create('Customer', { CompanyName: 'Beta', Active: false }), named], [create('Customer', { CompanyName: 'Beta' }), named]),
   // T4-9: two conditions met at once answer the earlier.
   twin("customer: Notes given a token on one not made: token first", customer('token'), [ofCustomer({ Notes: tokens[0] }), notMade], [ofCustomer(phone)]),
   // T4-11: a change on one not made is refused not-made before invoices are asked, though an Invoice names it.

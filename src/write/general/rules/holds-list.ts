@@ -59,12 +59,13 @@ const hasToken = (notes: unknown): boolean =>
 const NAME_PARTS: readonly string[] = ["Title", "GivenName", "MiddleName", "FamilyName", "Suffix"];
 /**
  * The company name a write leaves. QuickBooks fills one a create omits, so a create is judged on its display name, or its name parts.
- * A blank one counts as none: nothing shows what QuickBooks keeps of it, and this only refuses more.
+ * A blank one counts as none: nothing shows what QuickBooks keeps of it, and this only refuses more. The name parts are only folded, so
+ * their spaces need no trim.
  */
 function companyName({ after, fetched }: GeneralWrite): string {
   const given = text(after.CompanyName).trim();
   if (fetched !== null || given !== "") return given;
-  const parts = NAME_PARTS.map((key) => text(after[key]).trim()).filter((part) => part !== "");
+  const parts = NAME_PARTS.map((key) => text(after[key]));
   return text(after.DisplayName).trim() || parts.join(" ");
 }
 

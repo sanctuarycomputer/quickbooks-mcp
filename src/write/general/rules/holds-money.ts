@@ -70,7 +70,7 @@ export function holdMoney(write: GeneralWrite, reads: Reads): RuleAnswer {
   const links = records(write).flatMap(linksOf);
   if (links.some((link) => ["invoice", "payment"].includes(kind(link.type).trim()))) return held("linked");
   // Spec D10: only a line the call gives is held to the three; a stored link keeps QuickBooks' own name.
-  if (write.entity === "BillPayment" && "Line" in write.fields && linksOf({ Line: write.fields.Line }).some((link) => !LINE_TYPES.includes(kind(link.type)))) return held("link-type");
+  if (write.entity === "BillPayment" && linksOf({ Line: write.fields.Line }).some((link) => !LINE_TYPES.includes(kind(link.type)))) return held("link-type");
   const accounts = posted(write).map(({ ref }) => ref);
   const unknown = look(reads, "accounts", HELD, accounts);
   if (unknown !== null) return unknown;
