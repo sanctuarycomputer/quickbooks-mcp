@@ -100,6 +100,12 @@ describe('446: the filled column', () => {
     expect(compareStored({ op: 'update', fetched: vendor(), changes: { CompanyName: 'c' } }, without({ ...vendor(), CompanyName: 'c' }, 'Active'), LIST)).toStrictEqual(diff('Active'));
   });
 
+  it("an entry matches a whole path, never a nested path's last key, in a field's child and inside a line (FA2)", () => {
+    expect(update({ CompanyName: 'n' }, { CompanyName: 'n', Other: { Id: '2' } }, { fetched: { ...vendor(), Other: { Id: '1' } } })).toStrictEqual(diff('Other.Id'));
+    const lines = entry().Line.map((l: Json) => ({ ...l, Detail: { ...l.Detail, Id: '9' } }));
+    expect(update({ TxnDate: 'x' }, { TxnDate: 'x', Line: lines }, { row: MONEY, fetched: entry() })).toStrictEqual(diff('Line.Detail.Id'));
+  });
+
   it('an entry covers itself only: a part QuickBooks adds under a sent field is named', () => {
     expect(create({ BillAddr: { Line1: 'x' } }, { BillAddr: { Line1: 'x', City: 'y' } })).toStrictEqual(diff('BillAddr.City'));
   });
@@ -145,6 +151,12 @@ describe("446: a reference's name", () => {
     expect(create({ TermRef: { name: 'a' } }, { TermRef: { value: '3', name: 'b' } })).toStrictEqual(diff('TermRef.name', 'TermRef.value'));
     const line = (name: string) => ({ Line: [{ Detail: { AccountRef: { name } } }] });
     expect(create(line('a'), line('b'), MONEY)).toStrictEqual(diff('Line.Detail.AccountRef.name'));
+  });
+
+  it("is compared in a list's items, which are no references, as updateBody counts them (FA3, FB3)", () => {
+    const linked = (name: string) => ({ LinkedRef: [{ value: '3', name }] });
+    expect(create(linked('a'), linked('b'))).toStrictEqual(diff('LinkedRef.name'));
+    expect(update(linked('a'), linked('b'))).toStrictEqual(diff('LinkedRef.name'));
   });
 
   it('is named in a reference the update left alone', () => {
@@ -243,6 +255,14 @@ describe('446: a field the write sent is always compared', () => {
 
   it('a sent field the stored record lacks', () => {
     expect(create({ PrintOnCheckName: 'a', SubAccount: true }, {})).toStrictEqual(diff('PrintOnCheckName', 'SubAccount'));
+  });
+
+  it("a sent path the stored record lacks, in a field's child and inside a line (FA1)", () => {
+    expect(create({ Other: { Line1: '1', City: 'c' } }, { Other: { Line1: '1' } })).toStrictEqual(diff('Other.City'));
+    expect(update({ Other: { Line1: '1', City: 'c' } }, { Other: { Line1: '1' } })).toStrictEqual(diff('Other.City'));
+    const line = (amount: boolean) => ({ Line: [{ ...(amount ? { Amount: 5 } : {}), Detail: { PostingType: 'Debit' } }] });
+    expect(create(line(true), line(false), MONEY)).toStrictEqual(diff('Line.Amount'));
+    expect(update(line(true), line(false), { row: MONEY, fetched: entry() })).toStrictEqual(diff('Line.Amount'));
   });
 
   it('a cleared field: gone is right; kept, or filled again, is not', () => {
