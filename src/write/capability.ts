@@ -5,7 +5,7 @@
 // Changed by Sanctuary Computer (quickbooks-mcp-432): a general checked request registers too, bound also to its form (create, update or clearing)
 // and its requestid (contract 1.4 §25); categorize's and undo's hold neither, so neither kind's `take` finds the other's.
 import { sha256Hex } from "./canonical.js";
-import type { GeneralBinding, GeneralRegistry } from "./general/guard.js";
+import { isRequestid, type GeneralBinding, type GeneralRegistry } from "./general/guard.js";
 import type { CapabilityRegistry } from "./guard-rules.js";
 import { isChecked, type CheckedGeneral, type CheckedRequest } from "./pre-send.js";
 
@@ -24,6 +24,7 @@ type Key = readonly [string, string, string, string, string];
 type Entry = { key: Key; at: number };
 
 const LIFE_MS = 60_000;
+const FORMS: readonly string[] = ["create", "update", "clearing"];
 
 const keyOf = (company: string, entity: string, sha: string, general?: GeneralBinding): Key => [company, entity, sha, general?.form ?? "", general?.requestid ?? ""];
 
@@ -60,6 +61,8 @@ export function createRegistry({ now = () => performance.now() }: { now?: () => 
     },
     take(company: string, entity: string, sha: string, general?: GeneralBinding): boolean {
       dropExpired(now());
+      // A general binding is a form and a requestid of their own forms, so none can stand for categorize's empty ones.
+      if (general !== undefined && (!FORMS.includes(general.form) || !isRequestid(general.requestid))) return false;
       // Entries are in the order registered, so the first is the oldest.
       const i = entries.findIndex((entry) => is(entry, keyOf(company, entity, sha, general)));
       if (i === -1) return false;

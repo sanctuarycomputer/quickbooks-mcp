@@ -316,8 +316,8 @@ export function checkGeneral(input: GeneralInput, deps: { mono?: () => number } 
     const bodyText = JSON.stringify(given);
     const body = JSON.parse(bodyText) as Record<string, unknown>;
     const form = bodyForm(entity, op, body);
-    // A full record for an entity whose updates are sparse only where it was asked for; where it was, nothing but a full record.
-    if (form === null || (form === "clearing" && clearing !== true) || (clearing === true && body.sparse !== false)) return broken();
+    // A full record for an entity whose updates are sparse only where it was asked for; where it was, nothing but an update's full record.
+    if (form === null || typeof clearing !== "boolean" || (form === "clearing" && !clearing) || (clearing && (op !== "update" || body.sparse !== false))) return broken();
     const at: unknown = (deps.mono ?? (() => performance.now()))();
     return { ok: true, checked: new CheckedGeneral(TOKEN, { company, entity, mode: "general", form, requestid, body: frozenCopy(body), bodyText, checkedAt: typeof at === "number" ? at : NaN }) };
   } catch {

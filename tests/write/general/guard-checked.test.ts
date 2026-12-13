@@ -58,6 +58,9 @@ describe('checkGeneral', () => {
     ['a clearing mark that isn\'t true', { ...CLEARING, clearing: 'yes' }],
     ['a clearing mark on a sparse body', { ...UPDATE, clearing: true }],
     ['a clearing mark on a create', { ...CREATE, clearing: true }],
+    ['a clearing mark on a create whose body has sparse false', { ...CREATE, clearing: true, body: { ...CREATE.body, sparse: false } }],
+    ['a clearing mark that isn\'t a boolean, on a sparse update', { ...UPDATE, clearing: 'yes' }],
+    ['no clearing mark, on a sparse update', { ...UPDATE, clearing: undefined }],
     ['a create whose JSON has an Id its object hides', { ...CREATE, body: { toJSON: () => ({ DisplayName: 'x', Id: '1' }) } }],
     ['a body with no JSON', { ...CREATE, body: undefined }],
     ['a body that can\'t be written', { ...CREATE, body: { n: 1n } }],
@@ -74,6 +77,12 @@ describe('checkGeneral', () => {
     const checked = await made({ ...CREATE, body });
     body.BillAddr.City = 'c';
     expect([checked.body, checked.bodyText]).toEqual([{ DisplayName: 'a', BillAddr: { City: 'b' } }, '{"DisplayName":"a","BillAddr":{"City":"b"}}']);
+  });
+
+  it('its body is frozen all the way down', async () => {
+    const checked = await made({ ...CREATE, body: { DisplayName: 'a', BillAddr: { City: 'b' }, Tags: [{ Name: 'c' }] } });
+    const body = checked.body as { BillAddr: object; Tags: object[] };
+    expect([body, body.BillAddr, body.Tags, body.Tags[0]].map((part) => Object.isFrozen(part))).toEqual([true, true, true, true]);
   });
 
   it('its clock is performance.now() by default; one that answers no number gives an age no registry takes', async () => {
@@ -163,6 +172,8 @@ describe('a general capability', () => {
     other.register(theirs);
     const sha = sha256Hex(theirs.bodyText);
     for (const form of ['create', 'update', 'clearing'] as const) expect(other.take(theirs.company, theirs.entity, sha, { form, requestid: RID })).toBe(false);
+    // A binding that names no form or requestid, by a cast, is none of the general rules' and takes nothing.
+    for (const general of [{ form: '', requestid: '' }, { form: 'update', requestid: '' }, { form: '', requestid: RID }, {}]) expect(other.take(theirs.company, theirs.entity, sha, general as never)).toBe(false);
     expect(decideWrite({ method: 'POST', url: `${U}/purchase?operation=update&minorversion=75`, data: theirs.bodyText }, context, { company: () => theirs.company, registry: other })).toMatchObject({ allow: true });
   });
 });
