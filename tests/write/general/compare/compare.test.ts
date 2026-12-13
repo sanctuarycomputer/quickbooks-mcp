@@ -102,7 +102,7 @@ describe('446: the filled column', () => {
 
   it("an entry matches a whole path, never a nested path's last key, in a field's child and inside a line (FA2)", () => {
     expect(update({ CompanyName: 'n' }, { CompanyName: 'n', Other: { Id: '2' } }, { fetched: { ...vendor(), Other: { Id: '1' } } })).toStrictEqual(diff('Other.Id'));
-    const lines = entry().Line.map((l: Json) => ({ ...l, Detail: { ...l.Detail, Id: '9' } }));
+    const lines = (entry().Line as Json[]).map((l) => ({ ...l, Detail: { ...(l.Detail as Json), Id: '9' } }));
     expect(update({ TxnDate: 'x' }, { TxnDate: 'x', Line: lines }, { row: MONEY, fetched: entry() })).toStrictEqual(diff('Line.Detail.Id'));
   });
 
