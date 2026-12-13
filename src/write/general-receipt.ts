@@ -85,7 +85,7 @@ export type ReceiptDoor = { readonly cfg: WriteConfig; readonly kit: Pick<WriteK
 
 /** §28's attempt key. */
 const ATTEMPT =
-  /^quickbooks-write:(sanctuary-computer|garden3d|index-space|usb-club):g:(vendor|customer|account|class|item|purchase|bill|billpayment|journalentry|transfer|deposit|vendorcredit):(new|[0-9]{1,20}):[0-9]{1,20}:[1-9][0-9]{0,5}$/;
+  /^quickbooks-write:(sanctuary-computer|garden3d|index-space|usb-club):g:(vendor|customer|account|class|item|purchase|bill|billpayment|journalentry|transfer|deposit|vendorcredit):(new:0|[0-9]{1,20}:[0-9]{1,20}):[1-9][0-9]{0,5}$/;
 const DIGEST = /^[0-9a-f]{64}$/;
 const MAX_FIELDS = 100;
 const MAX_PENDING = 5;
