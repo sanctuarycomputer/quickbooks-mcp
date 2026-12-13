@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:diff\n\nThe general dry run's built body differs from the fetched Vendor."
+    }
+  ],
+  "isError": true
+}

@@ -1,0 +1,1002 @@
+{
+  "v": "1.4",
+  "$types": {
+    "VendorPrimaryEmailAddr": {
+      "$path": "Vendor:PrimaryEmailAddr",
+      "Address": "string?"
+    },
+    "VendorFax": {
+      "$path": "Vendor:Fax",
+      "FreeFormNumber": "string?"
+    },
+    "VendorMobile": {
+      "$path": "Vendor:Mobile",
+      "FreeFormNumber": "string?"
+    },
+    "VendorPrimaryPhone": {
+      "$path": "Vendor:PrimaryPhone",
+      "FreeFormNumber": "string?"
+    },
+    "VendorAlternatePhone": {
+      "$path": "Vendor:AlternatePhone",
+      "FreeFormNumber": "string?"
+    },
+    "VendorWebAddr": {
+      "$path": "Vendor:WebAddr",
+      "URI": "string?"
+    },
+    "VendorBillAddr": {
+      "$path": "Vendor:BillAddr",
+      "City": "string?",
+      "Country": "string?",
+      "Line1": "string?",
+      "PostalCode": "string?",
+      "CountrySubDivisionCode": "string?"
+    },
+    "CustomerPrimaryEmailAddr": {
+      "$path": "Customer:PrimaryEmailAddr",
+      "Address": "string?"
+    },
+    "CustomerFax": {
+      "$path": "Customer:Fax",
+      "FreeFormNumber": "string?"
+    },
+    "CustomerMobile": {
+      "$path": "Customer:Mobile",
+      "FreeFormNumber": "string?"
+    },
+    "CustomerPrimaryPhone": {
+      "$path": "Customer:PrimaryPhone",
+      "FreeFormNumber": "string?"
+    },
+    "CustomerAlternatePhone": {
+      "$path": "Customer:AlternatePhone",
+      "FreeFormNumber": "string?"
+    },
+    "CustomerWebAddr": {
+      "$path": "Customer:WebAddr",
+      "URI": "string?"
+    },
+    "CustomerShipAddr": {
+      "$path": "Customer:ShipAddr",
+      "City": "string?",
+      "Country": "string?",
+      "Line5": "string?",
+      "Line4": "string?",
+      "Line3": "string?",
+      "Line2": "string?",
+      "Line1": "string?",
+      "PostalCode": "string?",
+      "CountrySubDivisionCode": "string?"
+    },
+    "CustomerBillAddr": {
+      "$path": "Customer:BillAddr",
+      "City": "string?",
+      "Country": "string?",
+      "Line5": "string?",
+      "Line4": "string?",
+      "Line3": "string?",
+      "Line2": "string?",
+      "Line1": "string?",
+      "PostalCode": "string?",
+      "CountrySubDivisionCode": "string?"
+    },
+    "PurchaseItemBasedExpenseLine": {
+      "$path": "Purchase:Line",
+      "ItemBasedExpenseLineDetail": "PurchaseLineItemBasedExpenseLineDetail",
+      "Amount": "number",
+      "DetailType": "string",
+      "Description": "string?",
+      "LineNum": "number?"
+    },
+    "PurchaseLineItemBasedExpenseLineDetail": {
+      "$path": "Purchase:Line.ItemBasedExpenseLineDetail",
+      "ItemRef": "ref?",
+      "CustomerRef": "ref?",
+      "ClassRef": "ref?",
+      "Qty": "number?",
+      "UnitPrice": "number?"
+    },
+    "PurchaseAccountBasedExpenseLine": {
+      "$path": "Purchase:Line",
+      "DetailType": "string",
+      "Amount": "number",
+      "AccountBasedExpenseLineDetail": "PurchaseLineAccountBasedExpenseLineDetail",
+      "Description": "string?",
+      "LineNum": "number?"
+    },
+    "PurchaseLineAccountBasedExpenseLineDetail": {
+      "$path": "Purchase:Line.AccountBasedExpenseLineDetail",
+      "AccountRef": "ref",
+      "ClassRef": "ref?",
+      "CustomerRef": "ref?"
+    },
+    "BillItemBasedExpenseLine": {
+      "$path": "Bill:Line",
+      "ItemBasedExpenseLineDetail": "BillLineItemBasedExpenseLineDetail",
+      "Amount": "number",
+      "DetailType": "string",
+      "Description": "string?",
+      "LineNum": "number?"
+    },
+    "BillLineItemBasedExpenseLineDetail": {
+      "$path": "Bill:Line.ItemBasedExpenseLineDetail",
+      "ItemRef": "ref",
+      "CustomerRef": "ref?",
+      "Qty": "number?",
+      "UnitPrice": "number?"
+    },
+    "BillAccountBasedExpenseLine": {
+      "$path": "Bill:Line",
+      "DetailType": "string",
+      "Amount": "number",
+      "AccountBasedExpenseLineDetail": "BillLineAccountBasedExpenseLineDetail",
+      "Description": "string?",
+      "LineNum": "number?"
+    },
+    "BillLineAccountBasedExpenseLineDetail": {
+      "$path": "Bill:Line.AccountBasedExpenseLineDetail",
+      "AccountRef": "ref",
+      "ClassRef": "ref?",
+      "CustomerRef": "ref?"
+    },
+    "BillPaymentLine": {
+      "$path": "BillPayment:Line",
+      "Amount": "number",
+      "LinkedTxn": "BillPaymentLineLinkedTxn[]"
+    },
+    "BillPaymentLineLinkedTxn": {
+      "$path": "BillPayment:Line.LinkedTxn",
+      "TxnId": "string",
+      "TxnType": "string",
+      "TxnLineId": "string?"
+    },
+    "BillPaymentCheckPayment": {
+      "$path": "BillPayment:CheckPayment",
+      "BankAccountRef": "ref"
+    },
+    "BillPaymentCreditCardPayment": {
+      "$path": "BillPayment:CreditCardPayment",
+      "CCAccountRef": "ref"
+    },
+    "JournalEntryJournalEntryLine": {
+      "$path": "JournalEntry:Line",
+      "JournalEntryLineDetail": "JournalEntryLineJournalEntryLineDetail",
+      "DetailType": "enum(JournalEntryLineDetail)",
+      "Amount": "number",
+      "Description": "string?",
+      "LineNum": "number?"
+    },
+    "JournalEntryLineJournalEntryLineDetail": {
+      "$path": "JournalEntry:Line.JournalEntryLineDetail",
+      "PostingType": "enum(Debit|Credit)",
+      "AccountRef": "ref",
+      "Entity": "JournalEntryLineJournalEntryLineDetailEntity?",
+      "ClassRef": "ref?",
+      "DepartmentRef": "ref?"
+    },
+    "JournalEntryLineJournalEntryLineDetailEntity": {
+      "$path": "JournalEntry:Line.JournalEntryLineDetail.Entity",
+      "EntityRef": "ref",
+      "Type": "enum(Vendor|Customer)"
+    },
+    "DepositDepositLine": {
+      "$path": "Deposit:Line",
+      "Amount": "number",
+      "DepositLineDetail": "DepositLineDepositLineDetail",
+      "Description": "string?"
+    },
+    "DepositLineDepositLineDetail": {
+      "$path": "Deposit:Line.DepositLineDetail",
+      "AccountRef": "ref?"
+    },
+    "DepositCashBack": {
+      "$path": "Deposit:CashBack",
+      "AccountRef": "ref",
+      "Amount": "string",
+      "Memo": "string?"
+    },
+    "VendorCreditAccountBasedExpenseLine": {
+      "$path": "VendorCredit:Line",
+      "Amount": "number",
+      "AccountBasedExpenseLineDetail": "VendorCreditLineAccountBasedExpenseLineDetail",
+      "Description": "string?"
+    },
+    "VendorCreditLineAccountBasedExpenseLineDetail": {
+      "$path": "VendorCredit:Line.AccountBasedExpenseLineDetail",
+      "AccountRef": "ref?",
+      "ClassRef": "ref?",
+      "CustomerRef": "ref?"
+    },
+    "PurchaseEntityRef": {
+      "$path": "Purchase:EntityRef",
+      "value": "string",
+      "name": "string?",
+      "type": "enum(Vendor|Customer)"
+    }
+  },
+  "entities": [
+    {
+      "entity": "Vendor",
+      "family": "list",
+      "create": {
+        "Title": "string?",
+        "GivenName": "string?",
+        "MiddleName": "string?",
+        "Suffix": "string?",
+        "FamilyName": "string?",
+        "PrimaryEmailAddr": "VendorPrimaryEmailAddr?",
+        "DisplayName": "string",
+        "TermRef": "ref?",
+        "Fax": "VendorFax?",
+        "Mobile": "VendorMobile?",
+        "PrimaryPhone": "VendorPrimaryPhone?",
+        "Active": "boolean?",
+        "AlternatePhone": "VendorAlternatePhone?",
+        "Vendor1099": "boolean?",
+        "WebAddr": "VendorWebAddr?",
+        "CompanyName": "string?",
+        "AcctNum": "string?",
+        "PrintOnCheckName": "string?",
+        "BillAddr": "VendorBillAddr?",
+        "CurrencyRef": "ref?"
+      },
+      "update": {
+        "Title": "string?",
+        "GivenName": "string?",
+        "MiddleName": "string?",
+        "Suffix": "string?",
+        "FamilyName": "string?",
+        "PrimaryEmailAddr": "VendorPrimaryEmailAddr?",
+        "DisplayName": "string?",
+        "TermRef": "ref?",
+        "Fax": "VendorFax?",
+        "Mobile": "VendorMobile?",
+        "PrimaryPhone": "VendorPrimaryPhone?",
+        "Active": "boolean?",
+        "AlternatePhone": "VendorAlternatePhone?",
+        "Vendor1099": "boolean?",
+        "WebAddr": "VendorWebAddr?",
+        "CompanyName": "string?",
+        "AcctNum": "string?",
+        "PrintOnCheckName": "string?",
+        "BillAddr": "VendorBillAddr?"
+      },
+      "create_required": [
+        "DisplayName"
+      ],
+      "update_form": "full-record",
+      "compare": {
+        "derived": [
+          "Balance",
+          "BillAddr.Id",
+          "BillAddr.Line2",
+          "BillRate",
+          "CostRate",
+          "Id",
+          "MetaData",
+          "SyncToken",
+          "TaxIdentifier",
+          "V4IDPseudonym",
+          "domain",
+          "sparse"
+        ],
+        "filled": [
+          "Active",
+          "AlternatePhone",
+          "BillAddr",
+          "CompanyName",
+          "CurrencyRef",
+          "FamilyName",
+          "GivenName",
+          "MiddleName",
+          "PrimaryEmailAddr",
+          "PrimaryPhone",
+          "PrintOnCheckName",
+          "Vendor1099",
+          "WebAddr"
+        ],
+        "moves": [
+          "Balance",
+          "DisplayName"
+        ]
+      }
+    },
+    {
+      "entity": "Customer",
+      "family": "list",
+      "create": {
+        "DisplayName": "string?",
+        "Title": "string?",
+        "GivenName": "string?",
+        "MiddleName": "string?",
+        "Suffix": "string?",
+        "FamilyName": "string?",
+        "PrimaryEmailAddr": "CustomerPrimaryEmailAddr?",
+        "ResaleNum": "string?",
+        "SalesTermRef": "ref?",
+        "CustomerTypeRef": "ref?",
+        "Fax": "CustomerFax?",
+        "BillWithParent": "boolean?",
+        "Mobile": "CustomerMobile?",
+        "Job": "boolean?",
+        "PrimaryPhone": "CustomerPrimaryPhone?",
+        "AlternatePhone": "CustomerAlternatePhone?",
+        "ParentRef": "ref?",
+        "Notes": "string?",
+        "WebAddr": "CustomerWebAddr?",
+        "Active": "boolean?",
+        "CompanyName": "string?",
+        "ShipAddr": "CustomerShipAddr?",
+        "PaymentMethodRef": "ref?",
+        "PrintOnCheckName": "string?",
+        "BillAddr": "CustomerBillAddr?",
+        "CurrencyRef": "ref?"
+      },
+      "update": {
+        "DisplayName": "string?",
+        "Title": "string?",
+        "GivenName": "string?",
+        "MiddleName": "string?",
+        "Suffix": "string?",
+        "FamilyName": "string?",
+        "PrimaryEmailAddr": "CustomerPrimaryEmailAddr?",
+        "ResaleNum": "string?",
+        "SalesTermRef": "ref?",
+        "CustomerTypeRef": "ref?",
+        "Fax": "CustomerFax?",
+        "BillWithParent": "boolean?",
+        "Mobile": "CustomerMobile?",
+        "Job": "boolean?",
+        "PrimaryPhone": "CustomerPrimaryPhone?",
+        "AlternatePhone": "CustomerAlternatePhone?",
+        "ParentRef": "ref?",
+        "Notes": "string?",
+        "WebAddr": "CustomerWebAddr?",
+        "Active": "boolean?",
+        "CompanyName": "string?",
+        "ShipAddr": "CustomerShipAddr?",
+        "PaymentMethodRef": "ref?",
+        "PrintOnCheckName": "string?",
+        "BillAddr": "CustomerBillAddr?"
+      },
+      "create_required": [],
+      "update_form": "sparse",
+      "compare": {
+        "derived": [
+          "Balance",
+          "BalanceWithJobs",
+          "BillAddr.Id",
+          "DefaultTaxCodeRef",
+          "FullyQualifiedName",
+          "Id",
+          "IsProject",
+          "Level",
+          "MetaData",
+          "PreferredDeliveryMethod",
+          "ShipAddr.Id",
+          "SyncToken",
+          "Taxable",
+          "V4IDPseudonym",
+          "domain",
+          "sparse"
+        ],
+        "filled": [
+          "Active",
+          "BillAddr",
+          "BillWithParent",
+          "CompanyName",
+          "CurrencyRef",
+          "DisplayName",
+          "FamilyName",
+          "GivenName",
+          "Job",
+          "PrimaryEmailAddr",
+          "PrimaryPhone",
+          "PrintOnCheckName",
+          "SalesTermRef",
+          "SalesTermRef.name",
+          "ShipAddr",
+          "WebAddr"
+        ],
+        "moves": [
+          "Balance",
+          "BalanceWithJobs",
+          "DisplayName",
+          "FullyQualifiedName"
+        ]
+      }
+    },
+    {
+      "entity": "Account",
+      "family": "list",
+      "create": {
+        "Name": "string",
+        "AcctNum": "string?",
+        "ParentRef": "ref?",
+        "Description": "string?",
+        "Active": "boolean?",
+        "AccountType": "string",
+        "AccountSubType": "string?",
+        "CurrencyRef": "ref?"
+      },
+      "update": {
+        "Name": "string?",
+        "AcctNum": "string?",
+        "ParentRef": "ref?",
+        "Description": "string?",
+        "Active": "boolean?",
+        "AccountType": "string?",
+        "AccountSubType": "string?"
+      },
+      "create_required": [
+        "Name",
+        "AccountType"
+      ],
+      "update_form": "full-record",
+      "compare": {
+        "derived": [
+          "Classification",
+          "CurrentBalance",
+          "CurrentBalanceWithSubAccounts",
+          "FullyQualifiedName",
+          "Id",
+          "MetaData",
+          "SubAccount",
+          "SyncToken",
+          "domain",
+          "sparse"
+        ],
+        "filled": [
+          "AccountSubType",
+          "AcctNum",
+          "Active",
+          "CurrencyRef",
+          "Description",
+          "ParentRef"
+        ],
+        "moves": [
+          "CurrentBalance",
+          "CurrentBalanceWithSubAccounts",
+          "FullyQualifiedName",
+          "Name"
+        ]
+      }
+    },
+    {
+      "entity": "Class",
+      "family": "list",
+      "create": {
+        "Name": "string",
+        "ParentRef": "ref?",
+        "SubClass": "boolean?",
+        "Active": "boolean?"
+      },
+      "update": {
+        "Name": "string?",
+        "ParentRef": "ref?",
+        "SubClass": "boolean?",
+        "Active": "boolean?"
+      },
+      "create_required": [
+        "Name"
+      ],
+      "update_form": "full-record",
+      "compare": {
+        "derived": [
+          "FullyQualifiedName",
+          "Id",
+          "MetaData",
+          "SyncToken",
+          "domain",
+          "sparse"
+        ],
+        "filled": [
+          "Active",
+          "SubClass"
+        ],
+        "moves": [
+          "FullyQualifiedName",
+          "Name"
+        ]
+      }
+    },
+    {
+      "entity": "Item",
+      "family": "list",
+      "create": {
+        "Name": "string",
+        "Type": "string",
+        "Sku": "string?",
+        "Description": "string?",
+        "SubItem": "boolean?",
+        "PurchaseDesc": "string?",
+        "PrefVendorRef": "ref?",
+        "Active": "boolean?",
+        "ClassRef": "ref?",
+        "PurchaseCost": "number?",
+        "ParentRef": "ref?",
+        "UnitPrice": "number?",
+        "IncomeAccountRef": "ref",
+        "ExpenseAccountRef": "ref?"
+      },
+      "update": {
+        "Name": "string?",
+        "Type": "string?",
+        "Sku": "string?",
+        "Description": "string?",
+        "SubItem": "boolean?",
+        "PurchaseDesc": "string?",
+        "PrefVendorRef": "ref?",
+        "Active": "boolean?",
+        "ClassRef": "ref?",
+        "PurchaseCost": "number?",
+        "ParentRef": "ref?",
+        "UnitPrice": "number?",
+        "IncomeAccountRef": "ref?",
+        "ExpenseAccountRef": "ref?"
+      },
+      "create_required": [
+        "Name",
+        "Type",
+        "IncomeAccountRef"
+      ],
+      "update_form": "full-record",
+      "compare": {
+        "derived": [
+          "FullyQualifiedName",
+          "Id",
+          "Level",
+          "MetaData",
+          "SyncToken",
+          "TaxClassificationRef",
+          "Taxable",
+          "TrackQtyOnHand",
+          "domain",
+          "sparse"
+        ],
+        "filled": [
+          "Active",
+          "Description",
+          "ExpenseAccountRef",
+          "ExpenseAccountRef.name",
+          "IncomeAccountRef.name",
+          "PurchaseCost",
+          "UnitPrice"
+        ],
+        "moves": [
+          "FullyQualifiedName",
+          "Name"
+        ]
+      }
+    },
+    {
+      "entity": "Purchase",
+      "family": "money",
+      "create": {
+        "Line": "(PurchaseItemBasedExpenseLine | PurchaseAccountBasedExpenseLine)[]",
+        "PaymentType": "string",
+        "AccountRef": "ref",
+        "CurrencyRef": "ref?",
+        "TxnDate": "date?",
+        "DocNumber": "string?",
+        "PrivateNote": "string?",
+        "Credit": "boolean?",
+        "PaymentMethodRef": "ref?",
+        "ExchangeRate": "number?",
+        "DepartmentRef": "ref?",
+        "EntityRef": "PurchaseEntityRef?"
+      },
+      "update": {
+        "Line": "(PurchaseItemBasedExpenseLine | PurchaseAccountBasedExpenseLine)[]?",
+        "PaymentType": "string?",
+        "AccountRef": "ref?",
+        "CurrencyRef": "ref?",
+        "TxnDate": "date?",
+        "DocNumber": "string?",
+        "PrivateNote": "string?",
+        "Credit": "boolean?",
+        "PaymentMethodRef": "ref?",
+        "ExchangeRate": "number?",
+        "DepartmentRef": "ref?",
+        "EntityRef": "PurchaseEntityRef?"
+      },
+      "create_required": [
+        "Line",
+        "PaymentType",
+        "AccountRef"
+      ],
+      "update_form": "full-record",
+      "compare": {
+        "derived": [
+          "Id",
+          "Line.AccountBasedExpenseLineDetail.BillableStatus",
+          "Line.AccountBasedExpenseLineDetail.TaxCodeRef",
+          "Line.Id",
+          "MetaData",
+          "PurchaseEx",
+          "RecurDataRef",
+          "RemitToAddr",
+          "SyncToken",
+          "TotalAmt",
+          "domain",
+          "sparse"
+        ],
+        "filled": [
+          "AccountRef.name",
+          "Credit",
+          "CurrencyRef",
+          "CurrencyRef.name",
+          "EntityRef",
+          "EntityRef.name",
+          "ExchangeRate",
+          "Line.AccountBasedExpenseLineDetail.AccountRef.name",
+          "Line.AccountBasedExpenseLineDetail.CustomerRef.name",
+          "PrivateNote",
+          "TxnDate"
+        ],
+        "moves": [
+          "TotalAmt"
+        ]
+      }
+    },
+    {
+      "entity": "Bill",
+      "family": "money",
+      "create": {
+        "VendorRef": "ref",
+        "Line": "(BillItemBasedExpenseLine | BillAccountBasedExpenseLine)[]",
+        "CurrencyRef": "ref?",
+        "TxnDate": "date?",
+        "APAccountRef": "ref?",
+        "SalesTermRef": "ref?",
+        "DueDate": "date?",
+        "DocNumber": "string?",
+        "PrivateNote": "string?",
+        "ExchangeRate": "number?",
+        "DepartmentRef": "ref?"
+      },
+      "update": {
+        "VendorRef": "ref?",
+        "Line": "(BillItemBasedExpenseLine | BillAccountBasedExpenseLine)[]?",
+        "CurrencyRef": "ref?",
+        "TxnDate": "date?",
+        "APAccountRef": "ref?",
+        "SalesTermRef": "ref?",
+        "DueDate": "date?",
+        "DocNumber": "string?",
+        "PrivateNote": "string?",
+        "ExchangeRate": "number?",
+        "DepartmentRef": "ref?"
+      },
+      "create_required": [
+        "VendorRef",
+        "Line"
+      ],
+      "update_form": "full-record",
+      "compare": {
+        "derived": [
+          "Balance",
+          "HomeBalance",
+          "Id",
+          "Line.AccountBasedExpenseLineDetail.BillableStatus",
+          "Line.AccountBasedExpenseLineDetail.TaxCodeRef",
+          "Line.Id",
+          "LinkedTxn",
+          "MetaData",
+          "RecurDataRef",
+          "SyncToken",
+          "TotalAmt",
+          "VendorAddr",
+          "domain",
+          "sparse"
+        ],
+        "filled": [
+          "APAccountRef",
+          "APAccountRef.name",
+          "CurrencyRef",
+          "CurrencyRef.name",
+          "DocNumber",
+          "DueDate",
+          "ExchangeRate",
+          "Line.AccountBasedExpenseLineDetail.AccountRef.name",
+          "Line.LineNum",
+          "SalesTermRef",
+          "TxnDate",
+          "VendorRef.name"
+        ],
+        "moves": [
+          "Balance",
+          "HomeBalance",
+          "TotalAmt"
+        ]
+      }
+    },
+    {
+      "entity": "BillPayment",
+      "family": "money",
+      "create": {
+        "VendorRef": "ref",
+        "Line": "BillPaymentLine[]",
+        "TotalAmt": "number",
+        "PayType": "string",
+        "CurrencyRef": "ref?",
+        "DocNumber": "string?",
+        "PrivateNote": "string?",
+        "TxnDate": "date?",
+        "ExchangeRate": "number?",
+        "APAccountRef": "ref?",
+        "DepartmentRef": "ref?",
+        "CheckPayment": "BillPaymentCheckPayment?",
+        "CreditCardPayment": "BillPaymentCreditCardPayment?"
+      },
+      "update": {
+        "VendorRef": "ref?",
+        "Line": "BillPaymentLine[]?",
+        "TotalAmt": "number?",
+        "PayType": "string?",
+        "CurrencyRef": "ref?",
+        "DocNumber": "string?",
+        "PrivateNote": "string?",
+        "TxnDate": "date?",
+        "ExchangeRate": "number?",
+        "APAccountRef": "ref?",
+        "DepartmentRef": "ref?",
+        "CheckPayment": "BillPaymentCheckPayment?",
+        "CreditCardPayment": "BillPaymentCreditCardPayment?"
+      },
+      "create_required": [
+        "VendorRef",
+        "Line",
+        "TotalAmt",
+        "PayType"
+      ],
+      "update_form": "full-record",
+      "compare": {
+        "derived": [
+          "CheckPayment.PrintStatus",
+          "Id",
+          "MetaData",
+          "SyncToken",
+          "TxnSource",
+          "domain",
+          "sparse"
+        ],
+        "filled": [
+          "CheckPayment",
+          "CheckPayment.BankAccountRef.name",
+          "CurrencyRef",
+          "CurrencyRef.name",
+          "DocNumber",
+          "ExchangeRate",
+          "TxnDate",
+          "VendorRef.name"
+        ],
+        "moves": []
+      }
+    },
+    {
+      "entity": "JournalEntry",
+      "family": "money",
+      "create": {
+        "Line": "JournalEntryJournalEntryLine[]",
+        "CurrencyRef": "ref?",
+        "DocNumber": "string?",
+        "PrivateNote": "string?",
+        "TxnDate": "date",
+        "ExchangeRate": "number?",
+        "Adjustment": "boolean?"
+      },
+      "update": {
+        "Line": "JournalEntryJournalEntryLine[]?",
+        "CurrencyRef": "ref?",
+        "DocNumber": "string?",
+        "PrivateNote": "string?",
+        "TxnDate": "date?",
+        "ExchangeRate": "number?",
+        "Adjustment": "boolean?"
+      },
+      "create_required": [
+        "Line",
+        "TxnDate"
+      ],
+      "update_form": "sparse",
+      "compare": {
+        "derived": [
+          "HomeTotalAmt",
+          "Id",
+          "Line.Id",
+          "MetaData",
+          "RecurDataRef",
+          "SyncToken",
+          "TotalAmt",
+          "domain",
+          "sparse"
+        ],
+        "filled": [
+          "Adjustment",
+          "CurrencyRef",
+          "CurrencyRef.name",
+          "DocNumber",
+          "ExchangeRate",
+          "Line.JournalEntryLineDetail.AccountRef.name",
+          "Line.JournalEntryLineDetail.Entity.EntityRef.name",
+          "PrivateNote"
+        ],
+        "moves": [
+          "HomeTotalAmt",
+          "TotalAmt"
+        ]
+      }
+    },
+    {
+      "entity": "Transfer",
+      "family": "money",
+      "create": {
+        "ToAccountRef": "ref",
+        "Amount": "number",
+        "FromAccountRef": "ref",
+        "PrivateNote": "string?",
+        "TxnDate": "date?"
+      },
+      "update": {
+        "ToAccountRef": "ref?",
+        "Amount": "number?",
+        "FromAccountRef": "ref?",
+        "PrivateNote": "string?",
+        "TxnDate": "date?"
+      },
+      "create_required": [
+        "ToAccountRef",
+        "Amount",
+        "FromAccountRef"
+      ],
+      "update_form": "sparse",
+      "compare": {
+        "derived": [
+          "CurrencyRef",
+          "ExchangeRate",
+          "Id",
+          "MetaData",
+          "RecurDataRef",
+          "SyncToken",
+          "domain",
+          "sparse"
+        ],
+        "filled": [
+          "FromAccountRef.name",
+          "PrivateNote",
+          "ToAccountRef.name",
+          "TxnDate"
+        ],
+        "moves": []
+      }
+    },
+    {
+      "entity": "Deposit",
+      "family": "money",
+      "create": {
+        "DepositToAccountRef": "ref",
+        "Line": "DepositDepositLine[]",
+        "CurrencyRef": "ref?",
+        "PrivateNote": "string?",
+        "ExchangeRate": "number?",
+        "DepartmentRef": "ref?",
+        "TxnDate": "date?",
+        "CashBack": "DepositCashBack?"
+      },
+      "update": {
+        "DepositToAccountRef": "ref?",
+        "Line": "DepositDepositLine[]?",
+        "CurrencyRef": "ref?",
+        "PrivateNote": "string?",
+        "ExchangeRate": "number?",
+        "DepartmentRef": "ref?",
+        "TxnDate": "date?",
+        "CashBack": "DepositCashBack?"
+      },
+      "create_required": [
+        "DepositToAccountRef",
+        "Line"
+      ],
+      "update_form": "full-record",
+      "compare": {
+        "derived": [
+          "HomeTotalAmt",
+          "Id",
+          "Line.DepositLineDetail.CheckNum",
+          "Line.DepositLineDetail.Entity",
+          "Line.DepositLineDetail.PaymentMethodRef",
+          "Line.DetailType",
+          "Line.Id",
+          "Line.LineNum",
+          "Line.LinkedTxn",
+          "MetaData",
+          "RecurDataRef",
+          "SyncToken",
+          "TotalAmt",
+          "domain",
+          "sparse"
+        ],
+        "filled": [
+          "CurrencyRef",
+          "CurrencyRef.name",
+          "DepositToAccountRef.name",
+          "ExchangeRate",
+          "Line.DepositLineDetail.AccountRef.name",
+          "PrivateNote",
+          "TxnDate"
+        ],
+        "moves": [
+          "HomeTotalAmt",
+          "TotalAmt"
+        ]
+      }
+    },
+    {
+      "entity": "VendorCredit",
+      "family": "money",
+      "create": {
+        "VendorRef": "ref",
+        "Line": "VendorCreditAccountBasedExpenseLine[]",
+        "CurrencyRef": "ref?",
+        "DocNumber": "string?",
+        "PrivateNote": "string?",
+        "ExchangeRate": "number?",
+        "APAccountRef": "ref?",
+        "DepartmentRef": "ref?",
+        "TxnDate": "date?"
+      },
+      "update": {
+        "VendorRef": "ref?",
+        "Line": "VendorCreditAccountBasedExpenseLine[]?",
+        "CurrencyRef": "ref?",
+        "DocNumber": "string?",
+        "PrivateNote": "string?",
+        "ExchangeRate": "number?",
+        "APAccountRef": "ref?",
+        "DepartmentRef": "ref?",
+        "TxnDate": "date?"
+      },
+      "create_required": [
+        "VendorRef",
+        "Line"
+      ],
+      "update_form": "full-record",
+      "compare": {
+        "derived": [
+          "Balance",
+          "Id",
+          "Line.AccountBasedExpenseLineDetail.BillableStatus",
+          "Line.AccountBasedExpenseLineDetail.TaxCodeRef",
+          "Line.DetailType",
+          "Line.Id",
+          "Line.LineNum",
+          "LinkedTxn",
+          "MetaData",
+          "RecurDataRef",
+          "SyncToken",
+          "TotalAmt",
+          "VendorAddr",
+          "domain",
+          "sparse"
+        ],
+        "filled": [
+          "APAccountRef",
+          "APAccountRef.name",
+          "CurrencyRef",
+          "CurrencyRef.name",
+          "DocNumber",
+          "ExchangeRate",
+          "Line.AccountBasedExpenseLineDetail.AccountRef.name",
+          "TxnDate",
+          "VendorRef.name"
+        ],
+        "moves": [
+          "Balance",
+          "TotalAmt"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:no-reversal\n\nStacksbot can't reverse this record: it is outside its Reversals row's \"Only when\" (an item-based line, a currency other than the home one, a line on Accounts Payable or Receivable, a customer on an expense account, or a payee that isn't a vendor or customer). In QuickBooks, enter the reversing record by hand from the record as it stands."
+    }
+  ],
+  "isError": true
+}

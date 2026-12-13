@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:sweep\n\nThe sweep stamp is stale; nothing was sent."
+    }
+  ],
+  "isError": true
+}

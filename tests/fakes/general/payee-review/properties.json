@@ -1,0 +1,77 @@
+[
+  {
+    "property": "Purchase",
+    "type": "title",
+    "values": "`<company> purchase <Id>`"
+  },
+  {
+    "property": "Run",
+    "type": "rich_text",
+    "values": "the review run id the owner's question names"
+  },
+  {
+    "property": "Company",
+    "type": "select",
+    "values": "`sanctuary-computer`, `garden3d`, `index-space`, `usb-club`"
+  },
+  {
+    "property": "Purchase id",
+    "type": "rich_text",
+    "values": "the Purchase's `Id`"
+  },
+  {
+    "property": "Date",
+    "type": "date",
+    "values": "the Purchase's `TxnDate`"
+  },
+  {
+    "property": "Amount",
+    "type": "number",
+    "values": "the Purchase's `TotalAmt`"
+  },
+  {
+    "property": "Bank text",
+    "type": "rich_text",
+    "values": "the bank text fields the run read, joined by LF"
+  },
+  {
+    "property": "Proposal",
+    "type": "rich_text",
+    "values": "`<vendor id> <vendor name>`, or `NEW <name>`, or empty"
+  },
+  {
+    "property": "Basis",
+    "type": "select",
+    "values": "`history`, `inactive-vendor`, `vendor-name`, `new-vendor`, `human-review`, `none`"
+  },
+  {
+    "property": "Flags",
+    "type": "multi_select",
+    "values": "`1099`, `inactive`"
+  },
+  {
+    "property": "Closed",
+    "type": "checkbox",
+    "values": "the Purchase is on or before the company's `BookCloseDate`: never proposed"
+  },
+  {
+    "property": "Decision",
+    "type": "select",
+    "values": "empty, or `Skip`"
+  },
+  {
+    "property": "Payee override",
+    "type": "rich_text",
+    "values": "empty, or a vendor's `Id` or `DisplayName`"
+  },
+  {
+    "property": "Result",
+    "type": "select",
+    "values": "empty until the apply run, then `filled`, `skipped`, `refused`, `unknown`, `override-unmatched` or `needs-person`"
+  },
+  {
+    "property": "Receipt",
+    "type": "rich_text",
+    "values": "the fill's attempt key, or its `write:` reason on `refused`"
+  }
+]

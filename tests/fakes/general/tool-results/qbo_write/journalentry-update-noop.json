@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:noop\n\nThe stored memo already reads Fixture memo; nothing was sent."
+    }
+  ],
+  "isError": true
+}

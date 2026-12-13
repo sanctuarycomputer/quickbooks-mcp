@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:busy\n\nAn update of the same record is open; nothing was sent."
+    }
+  ],
+  "isError": true
+}

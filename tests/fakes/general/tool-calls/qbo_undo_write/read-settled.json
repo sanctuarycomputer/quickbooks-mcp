@@ -1,0 +1,8 @@
+{
+  "company": "garden3d",
+  "params": {
+    "receipt": "quickbooks-write:garden3d:g:customer:new:0:1",
+    "reason": "Fixture write for contract 1.4",
+    "confirm_id": "5202"
+  }
+}

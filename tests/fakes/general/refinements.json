@@ -1,0 +1,189 @@
+{
+  "v": "1.4",
+  "cases": [
+    {
+      "name": "payee fill",
+      "params": {
+        "op": "update",
+        "id": "1",
+        "sync_token": "0",
+        "reason": "r",
+        "record": {
+          "entity": "Purchase",
+          "EntityRef": {
+            "value": "5",
+            "type": "Vendor"
+          }
+        }
+      },
+      "accepted": true
+    },
+    {
+      "name": "vendor inactive",
+      "params": {
+        "op": "update",
+        "id": "1",
+        "sync_token": "0",
+        "reason": "r",
+        "record": {
+          "entity": "Vendor",
+          "Active": false
+        }
+      },
+      "accepted": true
+    },
+    {
+      "name": "vendor create",
+      "params": {
+        "op": "create",
+        "reason": "r",
+        "record": {
+          "entity": "Vendor",
+          "DisplayName": "x"
+        }
+      },
+      "accepted": true
+    },
+    {
+      "name": "purchase create missing Line",
+      "params": {
+        "op": "create",
+        "reason": "r",
+        "record": {
+          "entity": "Purchase",
+          "PaymentType": "Cash",
+          "AccountRef": {
+            "value": "1"
+          }
+        }
+      },
+      "accepted": false,
+      "path": "params.record.Line"
+    },
+    {
+      "name": "update without sync_token",
+      "params": {
+        "op": "update",
+        "id": "1",
+        "reason": "r",
+        "record": {
+          "entity": "Vendor",
+          "Active": false
+        }
+      },
+      "accepted": false,
+      "path": "params"
+    },
+    {
+      "name": "list update with CurrencyRef",
+      "params": {
+        "op": "update",
+        "id": "1",
+        "sync_token": "0",
+        "reason": "r",
+        "record": {
+          "entity": "Vendor",
+          "CurrencyRef": {
+            "value": "EUR"
+          }
+        }
+      },
+      "accepted": false,
+      "path": "params.record.CurrencyRef"
+    },
+    {
+      "name": "create with id",
+      "params": {
+        "op": "create",
+        "id": "1",
+        "reason": "r",
+        "record": {
+          "entity": "Vendor",
+          "DisplayName": "x"
+        }
+      },
+      "accepted": false,
+      "path": "params"
+    },
+    {
+      "name": "payee fill without type",
+      "params": {
+        "op": "update",
+        "id": "1",
+        "sync_token": "0",
+        "reason": "r",
+        "record": {
+          "entity": "Purchase",
+          "EntityRef": {
+            "value": "5"
+          }
+        }
+      },
+      "accepted": false,
+      "path": "params.record"
+    },
+    {
+      "name": "payee fill of a customer",
+      "params": {
+        "op": "update",
+        "id": "1",
+        "sync_token": "0",
+        "reason": "r",
+        "record": {
+          "entity": "Purchase",
+          "EntityRef": {
+            "value": "5",
+            "type": "Customer"
+          }
+        }
+      },
+      "accepted": true
+    },
+    {
+      "name": "update without id",
+      "params": {
+        "op": "update",
+        "sync_token": "0",
+        "reason": "r",
+        "record": {
+          "entity": "Vendor",
+          "Active": false
+        }
+      },
+      "accepted": false,
+      "path": "params"
+    },
+    {
+      "name": "create with sync_token",
+      "params": {
+        "op": "create",
+        "sync_token": "0",
+        "reason": "r",
+        "record": {
+          "entity": "Vendor",
+          "DisplayName": "x"
+        }
+      },
+      "accepted": false,
+      "path": "params"
+    },
+    {
+      "name": "payee of type Employee",
+      "params": {
+        "op": "update",
+        "id": "1",
+        "sync_token": "0",
+        "reason": "r",
+        "record": {
+          "entity": "Purchase",
+          "EntityRef": {
+            "value": "5",
+            "type": "Employee"
+          }
+        }
+      },
+      "accepted": false,
+      "path": "params.record"
+    }
+  ]
+}

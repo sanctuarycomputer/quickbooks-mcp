@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:closed\n\nThe fetched Bill's TxnDate is on or before BookCloseDate; nothing was sent."
+    }
+  ],
+  "isError": true
+}

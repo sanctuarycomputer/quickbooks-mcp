@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:not-sent\n\nThe receipt's latest outcome isn't sent or sent-diff; nothing was sent."
+    }
+  ],
+  "isError": true
+}

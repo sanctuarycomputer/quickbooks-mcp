@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:changed-since\n\nA changed field no longer holds the receipt's after value; nothing was sent."
+    }
+  ],
+  "isError": true
+}

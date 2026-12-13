@@ -1,0 +1,8 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"result\":\"sent\",\"receipt\":\"quickbooks-write:garden3d:g:purchase:new:0:1\",\"company\":\"garden3d\",\"entity\":\"Purchase\",\"op\":\"create\",\"id\":\"6102\",\"sync_token\":\"0\",\"fields\":[\"AccountRef\",\"EntityRef\",\"Line\",\"PaymentType\",\"TxnDate\"],\"undo_of\":null,\"settled_by\":null,\"diff\":null,\"note\":null,\"writes_off\":false,\"recorded\":\"notion\"}"
+    }
+  ]
+}

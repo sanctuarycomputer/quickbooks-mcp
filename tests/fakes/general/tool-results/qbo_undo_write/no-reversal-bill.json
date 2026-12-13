@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:no-reversal\n\nStacksbot can't reverse a Bill: one record can't close it. In QuickBooks, enter a vendor credit for the bill's amount to the same vendor and apply it to the bill in Pay Bills."
+    }
+  ],
+  "isError": true
+}

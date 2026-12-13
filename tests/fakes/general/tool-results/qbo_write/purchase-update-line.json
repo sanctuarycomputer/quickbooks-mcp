@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:line-parts\n\nA Line replacement over stored lines carrying TaxCodeRef; nothing was sent."
+    }
+  ],
+  "isError": true
+}

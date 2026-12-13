@@ -1,0 +1,8 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"result\":\"sent\",\"receipt\":\"quickbooks-write:garden3d:g:account:new:0:1\",\"company\":\"garden3d\",\"entity\":\"Account\",\"op\":\"create\",\"id\":\"5302\",\"sync_token\":\"0\",\"fields\":[\"AccountType\",\"Name\"],\"undo_of\":null,\"settled_by\":null,\"diff\":null,\"note\":null,\"writes_off\":false,\"recorded\":\"notion\"}"
+    }
+  ]
+}

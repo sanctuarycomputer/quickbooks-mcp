@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:cap\n\nThe company's general cap is reached; nothing was sent."
+    }
+  ],
+  "isError": true
+}

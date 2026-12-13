@@ -1,0 +1,8 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"result\":\"sent\",\"receipt\":\"quickbooks-write:garden3d:g:deposit:6601:1:1\",\"company\":\"garden3d\",\"entity\":\"Deposit\",\"op\":\"update\",\"id\":\"6601\",\"sync_token\":\"2\",\"fields\":[\"PrivateNote\"],\"undo_of\":null,\"settled_by\":null,\"diff\":null,\"note\":null,\"writes_off\":false,\"recorded\":\"notion\"}"
+    }
+  ]
+}

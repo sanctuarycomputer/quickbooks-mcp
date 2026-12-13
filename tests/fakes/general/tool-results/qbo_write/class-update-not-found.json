@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:not-found\n\nThe class is missing; nothing was sent."
+    }
+  ],
+  "isError": true
+}

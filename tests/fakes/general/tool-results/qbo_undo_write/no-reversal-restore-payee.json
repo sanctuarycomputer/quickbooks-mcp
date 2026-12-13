@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:no-reversal\n\nStacksbot can't put this payee back: the record's earlier payee wasn't a vendor or customer, which the general tools can't name. In QuickBooks, open the record and set the payee back by hand from the receipt's before-values."
+    }
+  ],
+  "isError": true
+}

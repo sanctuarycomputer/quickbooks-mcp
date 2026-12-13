@@ -1,0 +1,18 @@
+{
+  "company": "garden3d",
+  "params": {
+    "op": "create",
+    "reason": "Fixture write for contract 1.4",
+    "record": {
+      "entity": "Transfer",
+      "FromAccountRef": {
+        "value": "35"
+      },
+      "ToAccountRef": {
+        "value": "37"
+      },
+      "Amount": 300,
+      "TxnDate": "2026-12-10"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:no-reversal\n\nStacksbot can't reverse a bill payment: a journal entry doesn't unlink it, so the bill would still show Paid. In QuickBooks, open the bill payment and delete or void it by hand."
+    }
+  ],
+  "isError": true
+}

@@ -1,0 +1,221 @@
+{
+  "now": "2026-12-11T15:00:00.000Z",
+  "notion": "ok",
+  "lock": null,
+  "ledger_dir_writable": true,
+  "ledger": [
+    {
+      "v": "1.4",
+      "kind": "intent",
+      "family": "general",
+      "key": "quickbooks-write:garden3d:g:journalentry:new:0:1",
+      "n": 1,
+      "at": "2026-12-11T14:40:00.000Z",
+      "company": "garden3d",
+      "entity": "JournalEntry",
+      "op": "create",
+      "id": null,
+      "sync_token": null,
+      "fields": [
+        "Line",
+        "TxnDate"
+      ],
+      "before": {},
+      "after": {
+        "Line": [
+          {
+            "DetailType": "JournalEntryLineDetail",
+            "Amount": 50,
+            "JournalEntryLineDetail": {
+              "PostingType": "Debit",
+              "AccountRef": {
+                "value": "77"
+              }
+            }
+          },
+          {
+            "DetailType": "JournalEntryLineDetail",
+            "Amount": 50,
+            "JournalEntryLineDetail": {
+              "PostingType": "Credit",
+              "AccountRef": {
+                "value": "35"
+              }
+            }
+          }
+        ],
+        "TxnDate": "2026-12-10"
+      },
+      "digests": {
+        "Line": "59135cc1c134b51b1a319e156d5368dc224cdb8ea9cfe6c11ba84d2c63f2cb66",
+        "TxnDate": "a1bacc8df26596941dcb360ab31845c241fe917bd2e13f19ff119be3c20f435b"
+      },
+      "reason": "Fixture write for contract 1.4",
+      "undo_of": null
+    },
+    {
+      "v": "1.4",
+      "kind": "outcome",
+      "family": "general",
+      "key": "quickbooks-write:garden3d:g:journalentry:new:0:1",
+      "m": 1,
+      "at": "2026-12-11T14:40:00.000Z",
+      "result": "sent",
+      "id_after": "6402",
+      "sync_token_after": "0",
+      "settled_by": null,
+      "diff": null,
+      "error": null,
+      "note": null
+    },
+    {
+      "v": "1.4",
+      "kind": "intent",
+      "family": "general",
+      "key": "quickbooks-write:usb-club:g:journalentry:new:0:1",
+      "n": 1,
+      "at": "2026-12-11T14:40:00.000Z",
+      "company": "usb-club",
+      "entity": "JournalEntry",
+      "op": "create",
+      "id": null,
+      "sync_token": null,
+      "fields": [
+        "Line",
+        "TxnDate"
+      ],
+      "before": {},
+      "after": {
+        "Line": [
+          {
+            "DetailType": "JournalEntryLineDetail",
+            "Amount": 50,
+            "JournalEntryLineDetail": {
+              "PostingType": "Debit",
+              "AccountRef": {
+                "value": "77"
+              }
+            }
+          },
+          {
+            "DetailType": "JournalEntryLineDetail",
+            "Amount": 50,
+            "JournalEntryLineDetail": {
+              "PostingType": "Credit",
+              "AccountRef": {
+                "value": "35"
+              }
+            }
+          }
+        ],
+        "TxnDate": "2026-12-10"
+      },
+      "digests": {
+        "Line": "59135cc1c134b51b1a319e156d5368dc224cdb8ea9cfe6c11ba84d2c63f2cb66",
+        "TxnDate": "a1bacc8df26596941dcb360ab31845c241fe917bd2e13f19ff119be3c20f435b"
+      },
+      "reason": "Fixture write for contract 1.4",
+      "undo_of": null
+    },
+    {
+      "v": "1.4",
+      "kind": "outcome",
+      "family": "general",
+      "key": "quickbooks-write:usb-club:g:journalentry:new:0:1",
+      "m": 1,
+      "at": "2026-12-11T14:40:00.000Z",
+      "result": "sent",
+      "id_after": "6402",
+      "sync_token_after": "0",
+      "settled_by": null,
+      "diff": null,
+      "error": null,
+      "note": null
+    },
+    {
+      "v": "1.4",
+      "kind": "intent",
+      "family": "general",
+      "key": "quickbooks-write:usb-club:g:journalentry:new:0:2",
+      "n": 2,
+      "at": "2026-12-11T14:40:00.000Z",
+      "company": "usb-club",
+      "entity": "JournalEntry",
+      "op": "reverse",
+      "id": null,
+      "sync_token": null,
+      "fields": [
+        "CurrencyRef",
+        "Line",
+        "PrivateNote",
+        "TxnDate"
+      ],
+      "before": {},
+      "after": {
+        "CurrencyRef": {
+          "value": "USD"
+        },
+        "Line": [
+          {
+            "DetailType": "JournalEntryLineDetail",
+            "Amount": 50,
+            "JournalEntryLineDetail": {
+              "PostingType": "Credit",
+              "AccountRef": {
+                "value": "77"
+              }
+            }
+          },
+          {
+            "DetailType": "JournalEntryLineDetail",
+            "Amount": 50,
+            "JournalEntryLineDetail": {
+              "PostingType": "Debit",
+              "AccountRef": {
+                "value": "35"
+              }
+            }
+          }
+        ],
+        "PrivateNote": "Reverses JournalEntry 6402 (Stacksbot, quickbooks-write:usb-club:g:journalentry:new:0:1)",
+        "TxnDate": "2026-12-10"
+      },
+      "digests": {
+        "CurrencyRef": "9121c3e9589be8f5ea58b3d68d10453e8841f91921850303dcfc00d8657f2f1a",
+        "Line": "b7600c781261a39a1c270c22d982903b67b13ec91524b6853d5ee57ad7c8edf0",
+        "PrivateNote": "18b918f1dcf11e1526249d5048cbd1c2926821aed36f3f815370fb2540eba88f",
+        "TxnDate": "a1bacc8df26596941dcb360ab31845c241fe917bd2e13f19ff119be3c20f435b"
+      },
+      "reason": "Fixture write for contract 1.4",
+      "undo_of": "quickbooks-write:usb-club:g:journalentry:new:0:1"
+    },
+    {
+      "v": "1.4",
+      "kind": "outcome",
+      "family": "general",
+      "key": "quickbooks-write:usb-club:g:journalentry:new:0:2",
+      "m": 1,
+      "at": "2026-12-11T14:40:00.000Z",
+      "result": "sent",
+      "id_after": "6403",
+      "sync_token_after": "0",
+      "settled_by": null,
+      "diff": null,
+      "error": null,
+      "note": null
+    }
+  ],
+  "request": {
+    "cmd": "undone",
+    "company": "garden3d",
+    "family": "general",
+    "entity": "JournalEntry",
+    "id": "6402"
+  },
+  "answer": {
+    "ok": true,
+    "undone": false
+  },
+  "appended": [],
+  "receipts": []
+}
