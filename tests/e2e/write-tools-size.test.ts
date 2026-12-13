@@ -12,12 +12,21 @@ const BOUND = 32000;
 
 describe("the write server's tools/list", () => {
   it('is at most 32,000 characters, as the tools and as the whole response', async () => {
-    const { client } = await connectClient({ QBO_MODE: 'write', ...WRITE_KEYS });
+    const { client, transport } = await connectClient({ QBO_MODE: 'write', ...WRITE_KEYS });
     try {
+      // The message as the server sent it, before the client's schema reads it: a key that schema doesn't know counts too.
+      const sent: Array<{ result?: { tools?: unknown[]; nextCursor?: unknown } }> = [];
+      const read = transport.onmessage;
+      transport.onmessage = (message) => {
+        sent.push(message as (typeof sent)[number]);
+        read?.(message);
+      };
       const result = await client.listTools();
+      const [listed] = sent.filter((message) => Array.isArray(message.result?.tools));
+      expect(listed.result?.nextCursor).toBeUndefined(); // one page, so this is every tool
       expect(result.tools.map((t) => t.name)).toContain('qbo_categorize_purchase');
-      const tools = JSON.stringify(result.tools).length;
-      const response = JSON.stringify({ jsonrpc: '2.0', id: 1, result }).length;
+      const tools = JSON.stringify(listed.result?.tools).length;
+      const response = JSON.stringify(listed).length;
       console.log(`write tools/list: ${result.tools.length} tools, tools ${tools}, response ${response}, margin ${BOUND - response}`);
       expect(tools).toBeLessThanOrEqual(BOUND);
       expect(response).toBeLessThanOrEqual(BOUND);
