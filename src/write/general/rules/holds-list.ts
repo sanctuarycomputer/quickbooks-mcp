@@ -57,12 +57,15 @@ const hasToken = (notes: unknown): boolean =>
     .some((word) => TOKENS.some((token) => word.startsWith(token)));
 
 const NAME_PARTS: readonly string[] = ["Title", "GivenName", "MiddleName", "FamilyName", "Suffix"];
-/** The company name a write leaves. QuickBooks fills one a create omits, so a create is judged on its display name, or its name parts. */
+/**
+ * The company name a write leaves. QuickBooks fills one a create omits, so a create is judged on its display name, or its name parts.
+ * A blank one counts as none: nothing shows what QuickBooks keeps of it, and this only refuses more.
+ */
 function companyName({ after, fetched }: GeneralWrite): string {
-  const given = text(after.CompanyName);
+  const given = text(after.CompanyName).trim();
   if (fetched !== null || given !== "") return given;
-  const parts = NAME_PARTS.map((key) => text(after[key])).filter((part) => part !== "");
-  return text(after.DisplayName) || parts.join(" ");
+  const parts = NAME_PARTS.map((key) => text(after[key]).trim()).filter((part) => part !== "");
+  return text(after.DisplayName).trim() || parts.join(" ");
 }
 
 /** Stacks finds a client's customer by its notes' token or its company name. */

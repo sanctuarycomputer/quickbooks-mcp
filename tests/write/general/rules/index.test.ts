@@ -61,6 +61,9 @@ function finds(source: string): string[] {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier !== undefined && ts.isStringLiteral(node.moduleSpecifier)) {
       if (!ALLOWED.includes(node.moduleSpecifier.text)) found.push(`loads ${node.moduleSpecifier.text}`);
     }
+    if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) && ts.isStringLiteral(node.moduleReference.expression)) {
+      if (!ALLOWED.includes(node.moduleReference.expression.text)) found.push(`loads ${node.moduleReference.expression.text}`);
+    }
     if (node.kind === ts.SyntaxKind.ImportKeyword && ts.isCallExpression(node.parent)) found.push('loads at run time');
     if (ts.isIdentifier(node) && BANNED.includes(node.text)) found.push(node.text);
     if (ts.isIdentifier(node) && node.text === 'Math' && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name.text === 'round')) found.push('Math');
@@ -78,6 +81,9 @@ describe('A1.2: the folder loads and names only what a pure rule needs', () => {
     ['a new Date()', 'const now = new Date();', ['Date']],
     ['a Math.random()', 'const r = Math.random();', ['Math']],
     ['a globalThis.fetch', 'globalThis.fetch("x");', ['globalThis', 'fetch']],
+    ['a process.env', 'const x = process.env.X;', ['process']],
+    ['a require()', 'const f = require("fs");', ['require']],
+    ['an import-equals', 'import f = require("fs");', ['loads fs']],
     ['a Math.round, which passes', 'const r = Math.round(1.5);', []],
   ])('finds %s', (_name, source, expected) => expect(finds(source)).toEqual(expected));
 });
@@ -135,6 +141,10 @@ describe('A1.6: missingReads lists all a write needs, and ends', () => {
     const { reads, asked } = fed(write, allReads('BillPayment'));
     expect(asked).toEqual(['accountingInfoPrefs', 'accounts 10']);
     expect(firstRefusal(write, reads)).toEqual({ reason: 'write:stacks-synced', detail: { case: 'reference' } });
+  });
+
+  it('a write judgeField refuses lists nothing to read: missingReads stops at a real refusal', () => {
+    expect(missingReads(createWhole('Bill', { void: true }), {})).toEqual([]);
   });
 
   it("a phone edit of a customer asks for nothing but the company's close date", () => {

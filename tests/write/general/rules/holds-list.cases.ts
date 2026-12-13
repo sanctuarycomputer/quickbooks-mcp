@@ -45,6 +45,10 @@ const ACCOUNT: Case[] = [
   twin('account: a numbered account made inactive', account('numbered'), [update('Account', numbered, off)], [update('Account', stored('Account'), off)]),
   twin('account: one a recent Stacks bill line uses made inactive', account('routed'), [update('Account', stored('Account'), off), usedBy('77')], [update('Account', stored('Account'), off), usedBy('38')]),
   twin('account: the same, named 077 on the line', account('routed'), [update('Account', stored('Account'), off), usedBy('077')], [update('Account', stored('Account'), off), usedBy('38')]),
+  twin('account: one stored as 077 a recent Stacks bill line names 77, made inactive', account('routed'), [update('Account', stored('Account', { Id: '077' }), off), usedBy('77')], [update('Account', stored('Account', { Id: '077' }), off), usedBy('38')]),
+  // T4-9: two conditions met at once answer the earlier.
+  twin('account: AcctNum changed and made inactive, a recent Stacks bill line using it: number first', account('number'), [update('Account', numbered, { AcctNum: '6010', Active: false }), usedBy('77')], [update('Account', stored('Account'), off), usedBy('38')]),
+  twin('account: a numbered one a recent Stacks bill line uses, made inactive: numbered first', account('numbered'), [update('Account', numbered, off), usedBy('77')], [update('Account', stored('Account'), off), usedBy('38')]),
   { name: 'account: one a recent Stacks bill line uses, renamed, passes', write: update('Account', numbered, { Name: 'Software Two' }), reads: usedBy('77') },
 ];
 
@@ -93,6 +97,9 @@ const CUSTOMER: Case[] = [
       ['only a GivenName and a FamilyName', { GivenName: 'Ac', FamilyName: 'Me' }],
       ['a GivenName and a Suffix', { GivenName: 'Acme', Suffix: 'Inc' }],
       ['name parts, an empty one skipped', { Suffix: 'E', FamilyName: 'M', MiddleName: 'C', GivenName: '', Title: 'A' }],
+      ['a DisplayName Acme before a GivenName Bob', { DisplayName: 'Acme', GivenName: 'Bob' }],
+      ['a blank CompanyName and a DisplayName', { CompanyName: ' ', DisplayName: 'Acme' }],
+      ['a blank DisplayName and a GivenName', { DisplayName: ' ', GivenName: 'Acme' }],
     ] as [string, Rec][]
   ).map(([what, fields]) => twin(`customer: created beside ACME with ${what}`, customer('company-name'), [create('Customer', fields), acme()], [create('Customer', fields), acme({ CompanyName: 'Beta' })])),
   twin('customer: created beside ABCDE with its five name parts in order', customer('company-name'), [create('Customer', { Suffix: 'E', FamilyName: 'D', MiddleName: 'C', GivenName: 'B', Title: 'A' }), acme({ CompanyName: 'ABCDE' })], [
@@ -100,6 +107,13 @@ const CUSTOMER: Case[] = [
     acme(),
   ]),
   twin('customer: CompanyName changed to a duplicate', customer('company-name'), [ofCustomer({ CompanyName: 'Acme LLC' }), acme()], [ofCustomer({ CompanyName: 'Acme LLC' })]),
+  { name: 'customer: created with DisplayName Bob and GivenName Acme beside ACME passes', write: create('Customer', { DisplayName: 'Bob', GivenName: 'Acme' }), reads: acme() },
+  // T4-5: an update that gives no CompanyName is judged on none, not on its DisplayName.
+  { name: 'customer: an inactive one with no CompanyName, DisplayName Acme, made active beside ACME passes', write: ofCustomer(on, { CompanyName: undefined, DisplayName: 'Acme', Active: false }), reads: acme() },
+  // T4-9: two conditions met at once answer the earlier.
+  twin("customer: Notes given a token on one not made: token first", customer('token'), [ofCustomer({ Notes: tokens[0] }), notMade], [ofCustomer(phone)]),
+  twin('customer: CompanyName changed to a duplicate on one not made: not-made first', customer('not-made'), [ofCustomer({ CompanyName: 'Acme LLC' }), { ...acme(), ...notMade }], [ofCustomer(phone)]),
+  twin('customer: CompanyName changed to a duplicate on a made one an Invoice names: invoiced first', customer('invoiced'), [ofCustomer({ CompanyName: 'Acme LLC' }), { ...acme(), ...named }], [ofCustomer(phone)]),
   { name: 'customer: a DisplayName beside ACME passes when a CompanyName is given', write: create('Customer', { CompanyName: 'Beta', DisplayName: 'Acme' }), reads: acme() },
   { name: 'customer: a DisplayName changed to Acme passes: an update is judged on its CompanyName', write: ofCustomer({ DisplayName: 'Acme' }, { CompanyName: undefined }), reads: acme() },
   { name: 'customer: a CompanyName folding to nothing passes beside one that does', write: create('Customer', { CompanyName: '---' }), reads: acme({ CompanyName: '***' }) },
@@ -151,9 +165,11 @@ const ITEM: Case[] = [
     [ofItem(off), sells('302')],
   ),
   // The name Services.
-  ...['Services', 'Services ', ' Services', 'Services (deleted)'].map((Name) =>
+  ...['Services', 'Services ', ' Services', 'Services (deleted)', 'Services (deleted) ', 'Services  (deleted)'].map((Name) =>
     twin(`item: created as ${JSON.stringify(Name)}`, item('services'), [createWhole('Item', { Name })], [createWhole('Item', { Name: Name.replace('Services', 'Widgets') })]),
   ),
+  twin('item: a made one stored as 0301 renamed, an Invoice line naming 301', item('invoiced'), [ofItem({ Name: 'Design Two' }, { Id: '0301' }), sells('301')], [ofItem({ Name: 'Design Two' }, { Id: '0301' }), sells('302')]),
+  twin('item: one not made renamed to Services: services first', item('services'), [ofItem({ Name: 'Services' }), notMade], [ofItem({ Description: 'x' })]),
   twin('item: a made one renamed to Services', item('services'), [ofItem({ Name: 'Services' })], [ofItem({ Name: 'Widgets' })]),
   ...['Services', 'Services (deleted)'].flatMap((Name) =>
     ['update', 'restore'].map((op) =>
