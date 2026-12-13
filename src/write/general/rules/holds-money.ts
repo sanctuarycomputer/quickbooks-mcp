@@ -100,7 +100,11 @@ function vendorOf(entity: string, { detail, record }: Posted): unknown {
   return entity === "Transfer" ? undefined : record.VendorRef;
 }
 
-const cents = (amount: unknown): number => (typeof amount === "number" && Number.isFinite(amount) ? Math.round(amount * 100) : Number.NaN);
+/** An amount in cents, or NaN when it is no number or its cents are past a safe integer: such an amount can't be shown to fit. */
+const cents = (amount: unknown): number => {
+  const whole = typeof amount === "number" ? Math.round(amount * 100) : Number.NaN;
+  return Number.isSafeInteger(whole) ? whole : Number.NaN;
+};
 const sum = (amounts: readonly number[]): number => amounts.reduce((total, amount) => total + amount, 0);
 
 /**

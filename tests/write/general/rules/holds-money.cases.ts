@@ -71,6 +71,31 @@ const LINKS: Case[] = [
     update('Purchase', stored('Purchase', { Line: [{ ...expense('77'), LinkedTxn: { TxnId: '5', TxnType: 'Invoice' } }] }), note),
     update('Purchase', stored('Purchase'), note),
   ),
+  // T3-3: a Line that is one object is read as a list of it, for its links and its accounts.
+  twin(
+    'money: a stored Line that is one object linking an Invoice',
+    money('linked'),
+    update('Purchase', stored('Purchase', { Line: { ...expense('77'), ...linkOn('Invoice', '5') } }), note),
+    update('Purchase', stored('Purchase', { Line: expense('77') }), note),
+  ),
+  twin('money: a Line that is one object on Accounts Receivable', money('receivable'), createWhole('Purchase', { Line: expense('32') }), createWhole('Purchase', { Line: expense('77') })),
+  // T3-1: the stored record is judged too; each write changes the held part away.
+  twin(
+    'money: a stored Bill Payment line on Stacks bill 903 replaced by one on 902',
+    money('linked-bill'),
+    update('BillPayment', stored('BillPayment', { Line: [pays(100, ['Bill', '903'])] }), { Line: [pays(100, ['Bill', '902'])] }),
+    update('BillPayment', stored('BillPayment'), { Line: [pays(100, ['Bill', '902'])] }),
+  ),
+  twin('money: a stored link to an Invoice on the record, cleared', money('linked'), update('Purchase', stored('Purchase', linkOn('Invoice', '5')), { LinkedTxn: [] }), update('Purchase', stored('Purchase'), { LinkedTxn: [] })),
+  // T3-2, spec D10: a given link typed bill in any case has its bill read.
+  ...['bill', 'BILL'].map((type) =>
+    twin(
+      `money: a given Bill Payment line of type ${type} on Stacks bill 903`,
+      money('linked-bill'),
+      update('BillPayment', stored('BillPayment'), { Line: [pays(100, [type, '903'])] }),
+      update('BillPayment', stored('BillPayment'), { Line: [pays(100, [type, '902'])] }),
+    ),
+  ),
 ];
 
 // A1.3: an update with no Line is judged on the lines it keeps.
@@ -120,6 +145,9 @@ const BILLS: Case[] = [
   twin('bill: a Bill created with PrivateNote " garden3d invoice 7"', bill('private-note'), createWhole('Bill', { PrivateNote: ' garden3d invoice 7' }), createWhole('Bill')),
   twin('bill: an update of a stored Stacks_ bill', bill('doc-number'), update('Bill', stored('Bill', { DocNumber: 'Stacks_12' }), note), update('Bill', stored('Bill'), note)),
   twin('bill: an update of a stored garden3d invoice bill', bill('private-note'), update('Bill', stored('Bill', { PrivateNote: 'garden3d invoice 7' }), { DocNumber: 'A-2' }), update('Bill', stored('Bill'), { DocNumber: 'A-2' })),
+  // T3-1: a held bill given its part away is still held.
+  twin('bill: a stored Stacks_12 bill given DocNumber A-2', bill('doc-number'), update('Bill', stored('Bill', { DocNumber: 'Stacks_12' }), { DocNumber: 'A-2' }), update('Bill', stored('Bill'), { DocNumber: 'A-2' })),
+  twin('bill: a stored garden3d invoice bill given another PrivateNote', bill('private-note'), update('Bill', stored('Bill', { PrivateNote: 'garden3d invoice 7' }), note), update('Bill', stored('Bill'), note)),
   twin('bill: an update giving DocNumber Stacks_12', bill('doc-number'), update('Bill', stored('Bill'), { DocNumber: 'Stacks_12' }), update('Bill', stored('Bill'), { DocNumber: 'A-2' })),
   twin('bill: an update giving PrivateNote garden3d invoice 7', bill('private-note'), update('Bill', stored('Bill'), { PrivateNote: 'garden3d invoice 7' }), update('Bill', stored('Bill'), note)),
   { name: 'bill: a Purchase with DocNumber Stacks_12 passes', write: createWhole('Purchase', { DocNumber: 'Stacks_12' }) },
@@ -132,6 +160,13 @@ const paying = (TotalAmt: unknown, ...Line: Rec[]) => (vendorId: string): Genera
 
 const CREDITS: Case[] = [
   forVendor('55', (v) => createWhole('VendorCredit', { VendorRef: ref(v) }), 'vendor-credit', 'a VendorCredit'),
+  // T3-1: the stored vendor is judged too.
+  twin(
+    'credits: a stored VendorCredit of vendor 55 given vendor 56',
+    credits('vendor-credit'),
+    update('VendorCredit', stored('VendorCredit', { VendorRef: ref('55') }), { VendorRef: ref('56') }),
+    update('VendorCredit', stored('VendorCredit'), { VendorRef: ref('56') }),
+  ),
   forVendor('58', (v) => createWhole('VendorCredit', { VendorRef: ref(v) }), 'vendor-credit', 'a VendorCredit for a vendor whose Stacks bill has no Balance'),
   forVendor('55', (v) => createWhole('Purchase', { EntityRef: vendor(v), Line: [expense('33')] }), 'payable', 'an Accounts Payable line on a Purchase'),
   forVendor('55', (v) => createWhole('Deposit', { Line: [deposited('33', { Entity: vendor(v) })] }), 'payable', 'an Accounts Payable line on a Deposit'),
@@ -170,6 +205,9 @@ const CREDITS: Case[] = [
   twin('credits: a Bill line of 100, a credit line of -30, total 101', credits('overpaid'), paying(101, pays(100, ['Bill', '902']), pays(-30, ['VendorCredit', '7']))('55'), paying(100, pays(100, ['Bill', '902']), pays(-30, ['VendorCredit', '7']))('55')),
   forVendor('55', paying('x', pays(100, ['Bill', '902'])), 'overpaid', 'a TotalAmt that is no number'),
   forVendor('55', paying(100, pays('x', ['Bill', '902'])), 'overpaid', 'a line Amount that is no number'),
+  forVendor('55', paying(100, pays(100, ['Bill', '902']), pays('x', ['VendorCredit', '7'])), 'overpaid', 'a credit line Amount that is no number'),
+  // T3-4: an amount whose cents are no safe number can't be shown to fit.
+  forVendor('55', paying(1e308, pays(1e308, ['Bill', '902']), pays(-1e308, ['Bill', '902'])), 'overpaid', 'amounts whose cents are past a safe number'),
   forVendor('55', paying(100, pays(100, ['Bill', '905'])), 'overpaid', "a linked bill's Balance that is no number"),
   forVendor('55', paying(100.006, pays(100, ['Bill', '902'])), 'overpaid', 'a TotalAmt over by a cent'),
   { name: 'credits: a total within its bills, to the cent, passes', write: paying(100.004, pays(100.001, ['Bill', '902']))('55') },
@@ -230,6 +268,16 @@ export const LOOKUPS: Lookup[] = [
     lookup(judge, 'an account reference x1', createWhole('Purchase', { Line: [expense('x1')] }), undefined, { case: 'reference' }),
     lookup(judge, 'no linkedBills', createWhole('BillPayment'), 'linkedBills', { case: 'unread', read: 'linkedBills', ids: '902' }),
     lookup(judge, 'bill 906 held as null', createWhole('BillPayment', { Line: [pays(100, ['Bill', '906'])] }), undefined, { case: 'missing' }),
+    // T3-2: a link typed bill in lower case has its bill asked for.
+    lookup(judge, 'a link of type bill, no linkedBills', createWhole('BillPayment', { Line: [pays(100, ['bill', '902'])] }), 'linkedBills', { case: 'unread', read: 'linkedBills', ids: '902' }),
+    // T3-1: a stored line's bill is asked for too.
+    lookup(
+      judge,
+      'a stored line on 901 not held, the write giving 902',
+      update('BillPayment', stored('BillPayment', { Line: [pays(10, ['Bill', '901'])] }), { Line: [pays(100, ['Bill', '902'])] }),
+      ['linkedBills', '901'],
+      { case: 'unread', read: 'linkedBills', ids: '901' },
+    ),
     lookup(judge, 'a bill link to x1', createWhole('BillPayment', { Line: [pays(100, ['Bill', 'x1'])] }), undefined, { case: 'reference' }),
   ]),
   lookup('holdMoney', 'bill 902 not held, beside 901', createWhole('BillPayment', { Line: [pays(10, ['Bill', '901']), pays(90, ['Bill', '902'])] }), ['linkedBills', '902'], { case: 'unread', read: 'linkedBills', ids: '902' }),
