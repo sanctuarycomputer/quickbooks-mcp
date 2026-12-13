@@ -93,6 +93,17 @@ it('446: Id and SyncToken must be in every body, even when the fetched record la
   }
 });
 
+it('446: an Id or SyncToken that is undefined is none, as JSON drops it, in the body updateBody builds (T22-1)', () => {
+  for (const key of ['Id', 'SyncToken']) {
+    const plain = without(fetched(), key);
+    for (const form of ['sparse', 'full-record'] as const) {
+      const built = updateBody({ fetched: plain, changes: { PrivateNote: 'new' }, form });
+      expect(built.ok && selfCheck({ body: built.body, fetched: plain, changes: built.changes, form })).toStrictEqual(diff(key));
+    }
+    expect(selfCheck({ body: { ...without(FULL(), key), [key]: undefined }, fetched: plain, changes: { PrivateNote: 'new' }, form: 'full-record' })).toStrictEqual(diff(key));
+  }
+});
+
 it('446: only sparse: true is sparse, not a value that is merely truthy (T2-4)', () => {
   expect(check({ ...SPARSE, sparse: 1 }, { PrivateNote: 'new' }, 'sparse')).toEqual({ same: false, fields: expect.arrayContaining(['sparse']) });
 });
