@@ -99,11 +99,13 @@ describe('446: a field set to its current value is dropped', () => {
     ['an object without a name that is no reference', { Other: { value: '3' } }],
     ['a reference whose value is no string', { NumberRef: { value: 3 } }],
     ['a reference with no value and another name', { BareRef: { name: 'y' } }],
+    ['another name under a key that only holds Ref', { RefNumber: { value: '3', name: 'y' } }],
+    ['another name in a list under a …Ref key, whose items are no references', { LinkedRef: [{ value: '3', name: 'y' }] }],
     ['a value of another type', { SalesTermRef: '3' }],
     ['a list one item shorter', { Tags: ['a'] }],
     ['a list in another order', { Tags: ['b', 'a'] }],
   ])('%s is a change', (_case, changes) => {
-    const fetched = { ...customer(), Other: { value: '3', name: 'x' }, NumberRef: { value: 3, name: 'x' }, BareRef: { name: 'x' }, Tags: ['a', 'b'] };
+    const fetched = { ...customer(), Other: { value: '3', name: 'x' }, NumberRef: { value: 3, name: 'x' }, BareRef: { name: 'x' }, RefNumber: { value: '3', name: 'x' }, LinkedRef: [{ value: '3', name: 'x' }], Tags: ['a', 'b'] };
     expect(bodyOf(changes, 'sparse', fetched)).toStrictEqual({ Id: '5201', SyncToken: '4', sparse: true, ...changes });
   });
 
