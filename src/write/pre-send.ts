@@ -4,10 +4,12 @@
 // Changed by Sanctuary Computer (quickbooks-mcp-294): a write refusal carries its detail (spec §3 "gap: free texts", plan-1 P10); a
 // checked request carries `checkedAt`, read from `deps.mono` (the registry's kind of clock) when it is made (293 QA1), and the names
 // steps 9-10 read, keyed `account:<id>` and `class:<id>` (spec §3 "gap: intent names", plan-1 P12).
+// Changed by Sanctuary Computer (quickbooks-mcp-432): `checkGeneral` makes the general path's checked request, mode `general` (contract 1.4 §25).
 import { clearFailure, currentCall, type CallStore, type Failure } from "../clients/call-context.js";
 import { cleanName } from "../helpers/name-fold.js";
 import { fetchById, fetchPreferences, type Answer, type UpdateEntity } from "./client.js";
 import type { Change, Transaction } from "./compare.js";
+import { bodyForm, isGeneralEntity, isRequestid, type GeneralEntity, type GeneralForm } from "./general/guard.js";
 import { buildBody, checkBody, entityKey, entityKeys, isId, isRecord, lineRefs, MAX_LINES, prop, ruleClosed, ruleIds, ruleLines, ruleNoop, ruleStacksBill, ruleSubjectLine, ruleType, type RuleAnswer } from "./rules.js";
 
 export { ruleClosed, ruleLines, ruleStacksBill, ruleSubjectLine, ruleType };
@@ -64,10 +66,44 @@ class CheckedRequest {
 Object.freeze(CheckedRequest);
 Object.freeze(CheckedRequest.prototype);
 
-export type { CheckedRequest };
+type GeneralFields = {
+  company: string;
+  entity: GeneralEntity;
+  mode: "general";
+  form: GeneralForm;
+  requestid: string;
+  body: Record<string, unknown>;
+  bodyText: string;
+  checkedAt: number;
+};
 
-/** True only for a request `preSend` made. */
-export function isChecked(value: unknown): value is CheckedRequest {
+/** A general create or update, made by `checkGeneral` only, frozen to its depths. Its own type, so the categorize client can't be given one. */
+class CheckedGeneral {
+  private declare readonly brand: never;
+  readonly company!: string;
+  /** QuickBooks' entity path. */
+  readonly entity!: GeneralEntity;
+  readonly mode!: "general";
+  readonly form!: GeneralForm;
+  readonly requestid!: string;
+  readonly body!: Record<string, unknown>;
+  readonly bodyText!: string;
+  /** As a `CheckedRequest`'s. */
+  readonly checkedAt!: number;
+
+  constructor(token: symbol, fields: GeneralFields) {
+    if (token !== TOKEN) throw new TypeError("a general checked request is made by checkGeneral only");
+    Object.defineProperties(this, Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, { value, enumerable: true }])));
+    made.add(Object.freeze(this));
+  }
+}
+Object.freeze(CheckedGeneral);
+Object.freeze(CheckedGeneral.prototype);
+
+export type { CheckedGeneral, CheckedRequest };
+
+/** True only for a request `preSend` or `checkGeneral` made. */
+export function isChecked(value: unknown): value is CheckedRequest | CheckedGeneral {
   return made.has(value as object);
 }
 
@@ -260,5 +296,31 @@ export async function preSend(input: PreSendInput, deps: { buildBody?: typeof bu
     return { ok: true, checked: await check(input, deps.buildBody ?? buildBody, deps.mono ?? (() => performance.now())) };
   } catch (e) {
     return e instanceof Refused ? e.refusal : { ok: false, reason: "fork-error" };
+  }
+}
+
+/** `clearing` asks for a full-record body where the entity's updates are sparse; a full-record entity's updates are full either way. */
+export type GeneralInput = { company: string; entity: GeneralEntity; op: "create" | "update"; requestid: string; clearing: boolean; body: Record<string, unknown> };
+
+/**
+ * The general path's checked request, for its one send (contract 1.4 §24 step 10), once every step before has passed: this checks none of
+ * their rules, only that the call is the company's and the body is one the guard could allow in the form asked. Anything else is
+ * `fork-error`, a bug in the path, and makes nothing. `deps.mono` is the registry's clock, as `preSend`'s.
+ */
+export function checkGeneral(input: GeneralInput, deps: { mono?: () => number } = {}): { ok: true; checked: CheckedGeneral } | Refusal {
+  try {
+    const { company, entity, op, requestid, clearing, body: given } = input;
+    const call = currentCall();
+    if (call === undefined || call.company !== company) return broken();
+    if (!isGeneralEntity(entity) || (op !== "create" && op !== "update") || !isRequestid(requestid)) return broken();
+    const bodyText = JSON.stringify(given);
+    const body = JSON.parse(bodyText) as Record<string, unknown>;
+    const form = bodyForm(entity, op, body);
+    // A full record for an entity whose updates are sparse only where it was asked for; where it was, nothing but a full record.
+    if (form === null || (form === "clearing" && clearing !== true) || (clearing === true && body.sparse !== false)) return broken();
+    const at: unknown = (deps.mono ?? (() => performance.now()))();
+    return { ok: true, checked: new CheckedGeneral(TOKEN, { company, entity, mode: "general", form, requestid, body: frozenCopy(body), bodyText, checkedAt: typeof at === "number" ? at : NaN }) };
+  } catch {
+    return { ok: false, reason: "fork-error" };
   }
 }
