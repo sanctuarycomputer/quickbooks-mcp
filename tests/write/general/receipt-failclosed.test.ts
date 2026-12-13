@@ -184,6 +184,7 @@ const LINES: [string, (intent: Json) => Json][] = [
   ['a restore with no undo_of', line({ op: 'restore' })],
   ['an undo_of that is a categorize key', line({ op: 'restore', undo_of: 'quickbooks-write:garden3d:purchase:6101:5:1' })],
   ['another company’s undo_of', line({ op: 'restore', undo_of: KEY.replace(CO, 'usb-club') })],
+  ['an undo_of of new with a SyncToken', line({ op: 'restore', undo_of: KEY.replace('6101', 'new') })],
 ];
 const names = (count: number): string[] => Array.from({ length: count }, (_, i) => `F${String(i).padStart(3, '0')}`);
 const wide = (count: number) => line({ fields: names(count), digests: Object.fromEntries(names(count).map((name) => [name, HASH])), after: {} });
@@ -200,8 +201,9 @@ describe.each(['pending', 'lookup'])('A4: %s refuses an attempt whose line', (ro
   const open = { ...FOUND, ...NONE };
   const undoOf = KEY.replace(':5:', ':4:');
   const create = line({ op: 'create', id: null, sync_token: null, key: KEY.replace('6101:5', 'new:0'), before: {} })(open.intent);
-  it('baseline: is valid, a restore’s and one of 100 fields too', async () => {
-    for (const change of [line({}), line({ op: 'restore', undo_of: KEY.replace(':5:', ':4:') }), wide(100)]) {
+  it('baseline: is valid, a restore’s, one undoing a create’s key and one of 100 fields too', async () => {
+    const restores = [KEY.replace(':5:', ':4:'), KEY.replace('6101:5', 'new:0')].map((undo) => line({ op: 'restore', undo_of: undo }));
+    for (const change of [line({}), ...restores, wide(100)]) {
       const answer = carrying[row]({ ...open, intent: change(open.intent) });
       expect(await answering(row, answer)).toEqual(answer);
     }
