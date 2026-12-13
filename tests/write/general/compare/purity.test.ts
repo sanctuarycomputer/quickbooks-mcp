@@ -14,6 +14,7 @@ function reaches(text: string): string[] {
   const out: string[] = [];
   const visit = (n: ts.Node): void => {
     if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier) && !/^\.\/[a-z-]+\.js$/.test(n.moduleSpecifier.text)) out.push(n.moduleSpecifier.text);
+    if (ts.isImportEqualsDeclaration(n) && ts.isExternalModuleReference(n.moduleReference) && ts.isStringLiteral(n.moduleReference.expression)) out.push(n.moduleReference.expression.text);
     if (n.kind === ts.SyntaxKind.ImportKeyword && ts.isCallExpression(n.parent)) out.push('import()');
     if (ts.isIdentifier(n) && OUT.includes(n.text)) out.push(n.text);
     ts.forEachChild(n, visit);
