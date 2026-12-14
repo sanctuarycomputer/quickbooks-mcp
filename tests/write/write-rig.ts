@@ -6,6 +6,7 @@
 // runs after each test: no known token in any result, logged receipt request or stderr line, and no Stacks token in a logged env.
 // Changed by Sanctuary Computer (quickbooks-mcp-433): `contractEntity` and `testFamilies`, general entities built from contract 1.4's
 // entities.json for the tests alone, and a world's `onQuery`, which answers its queries. With `general`, a world's receipt command is the general fake (445), its requests collected too.
+// `generalWorld` is a world every contract 1.4 tool call passes in, up to its send.
 import { afterAll, afterEach, beforeEach, expect, jest } from '@jest/globals';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -23,7 +24,8 @@ import { startWriteServer, type WriteTool } from '../../src/allowlist.js';
 import { guardedAxios, secureStart } from '../../src/http-guard.js';
 import { runInCall, setCallToken } from '../../src/clients/call-context.js';
 import type { WriteRuntime } from '../../src/helpers/register-tool.js';
-import type { GeneralEntityDef, GeneralFamilies, StrictObject } from '../../src/write/general/family.js';
+import { CONTRACT_ENTITIES, type GeneralEntityDef, type GeneralFamilies, type StrictObject } from '../../src/write/general/family.js';
+import type { QboWriteParams } from '../../src/write/general/tool.js';
 import type { WriteKit } from '../../src/write/kit.js';
 import { writeMode, type WriteMode } from '../../src/write/mode.js';
 import { byId, fixture, type Json } from './derive.js';
@@ -290,8 +292,11 @@ function typeOf(form: string): z.ZodType {
   return z.strictObject(Object.fromEntries(Object.entries(fields).filter(([key]) => key !== '$path').map(([key, type]) => [key, typeOf(type)])));
 }
 
-/** A general entity as entities.json has it, every field optional; its build step sends the call's fields unless one is given. */
-export function contractEntity(name: string, build: GeneralEntityDef['build'] = async ({ fields }) => ({ ok: true, fields, query: {} })): GeneralEntityDef {
+/** A general entity as entities.json has it, every field optional; its build step sends the call's fields, and an Item update's `include`, unless one is given. */
+export function contractEntity(
+  name: string,
+  build: GeneralEntityDef['build'] = async ({ op, fields }) => ({ ok: true, fields, query: Object.fromEntries(name === 'Item' && op === 'update' ? [['include', 'donotupdateaccountontxns']] : []) }),
+): GeneralEntityDef {
   const row = CONTRACT.entities.find(({ entity }) => entity === name);
   if (row === undefined) throw new Error(`entities.json has no ${name}`);
   const fields = Object.entries({ ...row.create, ...row.update }).map(([key, type]) => [key, typeOf(type.replace(/\??$/, '?'))]);
@@ -315,3 +320,81 @@ export function testFamilies(...entities: GeneralEntityDef[]): GeneralFamilies {
   };
   return { list: family('list'), money: family('money'), undo: { names: [], tools: () => [] } };
 }
+
+/** A general tool call of contract 1.4's, by its file's name. */
+export const generalCall = (name: string): { company: string; params: QboWriteParams } => JSON.parse(readFileSync(fakePath(`general/tool-calls/qbo_write/${name}.json`), 'utf8'));
+/** The receipt command's ok answer to this call's intent. */
+export const intentOk = ({ record, id, sync_token }: QboWriteParams): { answer: unknown } => ({
+  answer: { ok: true, key: `quickbooks-write:garden3d:g:${record.entity.toLowerCase()}:${id ?? 'new'}:${sync_token ?? '0'}:1`, n: 1 },
+});
+/** The accounts contract 1.4's calls name, by type and subtype. */
+const ACCOUNTS: Record<string, [string, string]> = {
+  '35': ['Bank', 'Checking'],
+  '36': ['Credit Card', 'CreditCard'],
+  '37': ['Bank', 'Savings'],
+  '40': ['Income', 'ServiceFeeIncome'],
+  '77': ['Expense', 'OfficeGeneralAdministrativeExpenses'],
+  '84': ['Expense', 'Travel'],
+};
+const DATED = { TxnDate: '2026-12-01' };
+const accountLine = { Id: '1', DetailType: 'AccountBasedExpenseLineDetail', Amount: 42, AccountBasedExpenseLineDetail: { AccountRef: { value: '77', name: 'Office' } } };
+/** The records they update, as QuickBooks holds them, at the version each call gives. */
+const STORED: Record<string, Json> = {
+  Vendor: { Id: '5101', SyncToken: '2', DisplayName: 'Fixture Vendor', Active: true, Balance: 0 },
+  Customer: { Id: '5201', SyncToken: '4', DisplayName: 'Fixture Customer', CompanyName: 'Fixture Customer Co', Active: true, Balance: 0 },
+  Account: { Id: '5301', SyncToken: '1', Name: 'Fixture Clearing', AccountType: 'Other Current Asset', AccountSubType: 'OtherCurrentAssets', Active: true, CurrentBalance: 0 },
+  Class: { Id: '5401', SyncToken: '0', Name: 'Fixture Class', Active: true },
+  Item: { Id: '5501', SyncToken: '3', Name: 'Fixture Service', Type: 'Service', IncomeAccountRef: { value: '40', name: 'Income' }, Active: true },
+  Purchase: { Id: '6101', SyncToken: '5', ...DATED, PaymentType: 'CreditCard', AccountRef: { value: '36', name: 'Card' }, Line: [accountLine] },
+  Bill: { Id: '6201', SyncToken: '1', ...DATED, VendorRef: { value: '5101' }, Balance: 120, Line: [accountLine] },
+  BillPayment: {
+    Id: '6301',
+    SyncToken: '0',
+    ...DATED,
+    VendorRef: { value: '5101' },
+    PayType: 'Check',
+    CheckPayment: { BankAccountRef: { value: '35' } },
+    TotalAmt: 120,
+    Line: [{ Amount: 120, LinkedTxn: [{ TxnId: '6201', TxnType: 'Bill' }] }],
+  },
+  JournalEntry: { Id: '6401', SyncToken: '2', ...DATED, Line: [{ Id: '0', DetailType: 'JournalEntryLineDetail', Amount: 50, JournalEntryLineDetail: { PostingType: 'Debit', AccountRef: { value: '77' } } }] },
+  Transfer: { Id: '6501', SyncToken: '0', ...DATED, FromAccountRef: { value: '35' }, ToAccountRef: { value: '37' }, Amount: 300 },
+  Deposit: { Id: '6601', SyncToken: '1', ...DATED, DepositToAccountRef: { value: '35' }, Line: [{ Id: '1', Amount: 75, DepositLineDetail: { AccountRef: { value: '40' } } }] },
+  VendorCredit: { Id: '6701', SyncToken: '0', ...DATED, VendorRef: { value: '5102' }, Line: [{ ...accountLine, Amount: 20 }] },
+};
+
+/**
+ * A world with both switch files there, the books holding what contract 1.4's calls name, and the general receipt command answering
+ * `script`, with nothing pending unless it says. `start` serves every contract entity, those of `defs` in place of the plain ones. `call` asks `qbo_write`, `cmds` and `gets` are
+ * what was asked of the receipt command and of QuickBooks (each company's first read aside), and `intents` the intents.
+ */
+export function generalWorld(rig: Rig, script: GeneralScript = {}, defs: readonly GeneralEntityDef[] = []) {
+  const w = world(rig, {}, { general: { pending: ['pending-empty.json'], ...script } });
+  const generalPath = join(w.dir, 'general-write-enabled');
+  writeFileSync(generalPath, '');
+  w.env.QBO_GENERAL_WRITE_SWITCH = generalPath;
+  for (const [id, [AccountType, AccountSubType]] of Object.entries(ACCOUNTS)) w.books[`account/${id}`] = { Account: { Id: id, SyncToken: '0', AccountType, AccountSubType } };
+  for (const [entity, record] of Object.entries(STORED)) w.books[`${entity.toLowerCase()}/${record.Id}`] = { [entity]: record };
+  const entities = CONTRACT_ENTITIES.map((name) => defs.find(({ entity }) => entity === name) ?? contractEntity(name));
+  const requests = (): Json[] => w.general.requests() as Json[];
+  let server: WriteServer | undefined;
+  const g = {
+    ...w,
+    generalPath,
+    entities: new Map(entities.map((def) => [def.entity, def])),
+    start: async (kit: Partial<WriteKit> = {}): Promise<WriteServer> => (server = await w.start(kit, { families: testFamilies(...entities) })),
+    /** Starts the server on the first call. */
+    call: async (params: QboWriteParams, name = 'qbo_write'): Promise<any> => (server ?? (await g.start())).client.callTool({ name, arguments: { company: 'garden3d', params } }),
+    /** A change to a stored record, or to what a path answers. */
+    edit: (entity: string, over: Json): void => {
+      w.books[`${entity.toLowerCase()}/${STORED[entity].Id}`] = { [entity]: { ...STORED[entity], ...over } };
+    },
+    cmds: (): string[] => requests().map(({ cmd }) => cmd),
+    intents: (): Json[] => requests().filter(({ cmd }) => cmd === 'intent'),
+    gets: (): string[] => rig.net.calls.filter((c) => c.hostname === QBO_HOST && !qboPath(c).startsWith('companyinfo/')).map(qboPath),
+    /** The hooks are read from the world itself. */
+    set: (over: Partial<Pick<World, 'onGet' | 'onQuery' | 'post'>>): void => void Object.assign(w, over),
+  };
+  return g;
+}
+export type GeneralWorld = ReturnType<typeof generalWorld>;
