@@ -219,6 +219,13 @@ const CREDITS: Case[] = [
   twin('credits: a stored VendorCredit of vendor 57 given vendor 55', credits('vendor-credit'), update('VendorCredit', stored('VendorCredit'), { VendorRef: ref('55') }), update('VendorCredit', stored('VendorCredit'), { VendorRef: ref('56') })),
   forVendor('55', (v) => update('Purchase', stored('Purchase', { EntityRef: vendor(v) }), { Line: [expense('33')] }), 'payable', 'an update giving a Purchase a line on Accounts Payable'),
   forVendor('55', (v) => update('Purchase', stored('Purchase', { EntityRef: vendor(v), Line: [expense('33')] }), { EntityRef: vendor('56') }), 'payable', 'a stored Purchase line on Accounts Payable, its payee changed to 56'),
+  // T6-1: and the payee an update gives is judged for the line that stays.
+  twin(
+    'credits: a stored Purchase line on Accounts Payable paid to 56, its payee changed to 55',
+    credits('payable'),
+    update('Purchase', stored('Purchase', { EntityRef: vendor('56'), Line: [expense('33')] }), { EntityRef: vendor('55') }),
+    update('Purchase', stored('Purchase', { EntityRef: vendor('56'), Line: [expense('33')] }), { EntityRef: vendor('57') }),
+  ),
   // FA3: every account, line, bill and Stacks bill is judged, not the first alone.
   forVendor(
     '55',
@@ -376,6 +383,14 @@ export const LOOKUPS: Lookup[] = [
       judge,
       'a stored line on 901 not held, the write giving 902',
       update('BillPayment', stored('BillPayment', { Line: [pays(10, ['Bill', '901'])] }), { Line: [pays(100, ['Bill', '902'])] }),
+      ['linkedBills', '901'],
+      { case: 'unread', read: 'linkedBills', ids: '901' },
+    ),
+    // T6-2: and the bill a given line links, over a stored one that is held.
+    lookup(
+      judge,
+      'a given line on 901 not held, the stored one on 902',
+      update('BillPayment', stored('BillPayment'), { TotalAmt: 10, Line: [pays(10, ['Bill', '901'])] }),
       ['linkedBills', '901'],
       { case: 'unread', read: 'linkedBills', ids: '901' },
     ),

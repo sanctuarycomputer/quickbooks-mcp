@@ -13,7 +13,7 @@ const rename = { Name: 'Studio Two' };
 const off = { Active: false };
 
 const ENTITY: Case[] = [
-  // FA4: an inactivate gives Active false and nothing else.
+  // FA4: an inactivate whose Active isn't false is refused, given or not.
   { name: 'entity: an inactivate that gives Active true', write: update('Class', klass, { Active: true }, { op: 'inactivate' }), refused: entity('inactivate-fields'), clean: { write: update('Class', klass, off, { op: 'inactivate' }) } },
   ...['Invoice', 'Payment'].map((name): Case => ({ name: `entity: ${name} is outside the twelve`, write: create(name, {}), refused: entity('entity'), clean: { write: create('Class', {}) } })),
   { name: 'entity: an op outside the five', write: update('Class', klass, rename, { op: 'delete' }), refused: entity('op'), clean: { write: update('Class', klass, rename) } },
