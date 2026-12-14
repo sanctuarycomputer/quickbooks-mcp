@@ -7,8 +7,11 @@
 //   { "answer": … }               that answer
 //   { "raw": "…", "exit": 1 }     that text on stdout, then that exit code (0 when left out)
 // A script's `meet: N` holds each run, once logged, until N runs are logged (at most 10 s), so a test's runs overlap for certain.
-// It knows no entity's field names, so another entity's field passes here where the command answers `bad-request`; and it keeps no
-// ledger, so what rests on one (an unknown key, the cap, a second undo) is the script's to say.
+// It differs from home's command (scripts/quickbooks/write-receipt.mjs, lib/general-receipts.mjs) in two ways only, its documented
+// differences (spec D7): it knows no entity's field names, so another entity's field passes here where the command answers `bad-request`;
+// and it keeps no ledger, so what rests on one (an unknown key, the cap, a second undo) is the script's to say. Like the command it
+// refuses an intent whose `before` or `after` nests past DEPTH_MAX, 100 objects and arrays counting the side itself (home's `shallow`;
+// 437 added the rule after D7 was written, so D7 doesn't name it: final review 445 FA2, FB4).
 // An outcome's text that reaches an Audit row is held to home's command's patterns (scripts/quickbooks/write-receipt.mjs FAULT_CODE,
 // INTUIT_TID, DIFF_NAME): an error's code and intuit_tid (or null), and each diff name, a string first (a pattern's .test(5) is true).
 // A diff's order compares each name with the next by <=, as home's sorted-join check does, so a repeated name is taken; the string
@@ -66,8 +69,22 @@ const ROWS = {
   outcome: [["key", "result", "id_after", "sync_token_after", "settled_by", "diff", "error", "note"]],
 };
 const companyOf = (key) => key.split(":")[1];
+// Home's DEPTH_MAX: QuickBooks nests a few levels, and the command refuses a side nesting past this before it walks it.
+const DEPTH_MAX = 100;
+/** Whether `value` nests at most DEPTH_MAX objects and arrays, itself the first, counted as home's `shallow` counts: with a stack. */
+function shallow(value) {
+  const stack = [[value, 1]];
+  while (stack.length > 0) {
+    const [x, depth] = stack.pop();
+    if (x === null || typeof x !== "object") continue;
+    if (depth > DEPTH_MAX) return false;
+    for (const y of Object.values(x)) stack.push([y, depth + 1]);
+  }
+  return true;
+}
 /** An intent's rules past its fields' types (§28 General receipt requests, General intent line). */
 function intentHolds({ company, op, fields, before, after, digests, undo_of: undoOf }) {
+  if (!shallow(before) || !shallow(after)) return false;
   const makes = ["create", "reverse"].includes(op);
   const undoes = ["inactivate", "reverse", "restore"].includes(op);
   if (undoes ? undoOf === null || companyOf(undoOf) !== company : undoOf !== null) return false;
