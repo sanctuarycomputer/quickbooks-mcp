@@ -18,6 +18,8 @@ export const REAL_FAMILIES: GeneralFamilies = Object.freeze({
  * the undo tools. `tools` is the general ones alone. */
 export function generalWrite(families: GeneralFamilies, tools: ChangeTools, run: QboWriteRun): { names: readonly string[]; tools: readonly WriteTool[] } {
   checkFamilies(families);
+  // Named by an entity alone: an undo tool of that name would be listed as the checked write with none registered.
+  if (families.undo.names.includes(QBO_WRITE)) throw new Error(`allowlist: ${QBO_WRITE} in the undo family`);
   const undoTools = families.undo.tools(tools);
   checkNames("undo", families.undo.names, undoTools.map(({ name }) => name));
   const entities = [...families.list.entities, ...families.money.entities];

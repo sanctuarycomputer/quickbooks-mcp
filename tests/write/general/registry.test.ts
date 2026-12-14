@@ -15,6 +15,8 @@ import { contractEntity, testFamilies, world, writeEnv, writeRig } from '../writ
 const rig = writeRig();
 const json = (name: string) => JSON.parse(readFileSync(fakePath(`general/${name}.json`), 'utf8'));
 const parse = (file: string): ts.SourceFile => ts.createSourceFile(file, readFileSync(new URL(`../../../src/${file}`, import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true);
+/** With no family's entities, whatever the real ones hold: 434 and 435 add theirs without editing this file. */
+const bare = () => writeMode({}, testFamilies());
 const families = (): GeneralFamilies => testFamilies(contractEntity('Vendor'), contractEntity('Purchase'));
 /** A strict tool of this name, for an undo family. */
 const toolNamed = (name: string): WriteTool => ({ name, description: name, schema: z.strictObject({}), handler: async () => ({ content: [] }) });
@@ -22,7 +24,7 @@ const withUndo = (names: string[], tools: string[]): GeneralFamilies => ({ ...fa
 
 describe('the list (A5.1)', () => {
   it("is today's five while the families are empty, and no qbo_write is registered", async () => {
-    const { mode, client } = await rig.start();
+    const { mode, client } = await rig.start({ families: testFamilies() });
     expect(mode.listed).toEqual(WRITE_TOOLS);
     expect(WRITE_TOOLS).toEqual(['qbo_categorize_purchase', 'qbo_categorize_bill', 'qbo_undo_change', 'qbo_write_check', 'qbo_companies']);
     expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(WRITE_TOOLS);
@@ -63,6 +65,7 @@ describe('start (A5.5, A5.6)', () => {
     ['an entity outside the twelve', list(['Invoice'], [{ ...vendor, entity: 'Invoice' }]), 'allowlist: unlisted entity Invoice'],
     ['an entity in the wrong family', list(['Purchase'], [contractEntity('Purchase')]), 'allowlist: Purchase in the list family'],
     ['an undo tool it names and does not hold', withUndo(['qbo_undo_write'], []), 'allowlist: family undo names qbo_undo_write but holds '],
+    ['an undo tool called qbo_write, with no entity to write', { ...testFamilies(), undo: { names: ['qbo_write'], tools: () => [toolNamed('qbo_write')] } }, 'allowlist: qbo_write in the undo family'],
     ['an undo tool it holds and does not name', withUndo([], ['qbo_undo_write']), 'allowlist: family undo names  but holds qbo_undo_write'],
   ])('refuses %s', (_name, bad, message) => {
     expect(() => writeMode({}, bad)).toThrow(new Error(message));
@@ -74,12 +77,12 @@ describe('start (A5.5, A5.6)', () => {
     rig.onStop(() => runtime.close());
     return tool.mock.calls.map(([name]) => name);
   };
-  const general = (): WriteTool[] => [...writeMode().tools, qboWriteTool([contractEntity('Vendor')], async () => ({ content: [] }))];
+  const general = (): WriteTool[] => [...bare().tools, qboWriteTool([contractEntity('Vendor')], async () => ({ content: [] }))];
   it('registers a tool its list names, and refuses it under the default list', () => {
-    rig.secure(writeEnv(), writeMode());
+    rig.secure(writeEnv(), bare());
     expect(start(general(), [...WRITE_TOOLS, 'qbo_write'])).toEqual([...WRITE_TOOLS, 'qbo_write']);
     expect(() => start(general())).toThrow(new Error('refused to start: allowlist: unlisted qbo_write'));
-    expect(() => start(writeMode().tools, [...WRITE_TOOLS, 'qbo_write'])).toThrow(new Error('refused to start: allowlist: missing qbo_write'));
+    expect(() => start(bare().tools, [...WRITE_TOOLS, 'qbo_write'])).toThrow(new Error('refused to start: allowlist: missing qbo_write'));
   });
 
   it("src/index.ts starts write mode with writeMode()'s own list", () => {
@@ -113,7 +116,7 @@ describe('qbo_write', () => {
   it('refinements.json has its twelve cases', () => expect(cases).toHaveLength(12));
   it.each(cases.map((c) => [c.name, c] as const))('%s is decided as the contract lists it, before the handler (A5.2)', async (_name, { params, accepted, path }) => {
     const run = jest.fn(async () => ({ content: [{ type: 'text' as const, text: 'ran' }] }));
-    const mode = writeMode();
+    const mode = bare();
     const { client } = await rig.start({ mode: { ...mode, tools: [...mode.tools, qboWriteTool(CONTRACT_ENTITIES.map((name) => contractEntity(name)), run)], listed: [...mode.listed, 'qbo_write'] } });
     const result = (await client.callTool({ name: 'qbo_write', arguments: { company: 'garden3d', params } })) as { isError?: boolean; content: { text: string }[] };
     if (accepted) {

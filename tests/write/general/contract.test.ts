@@ -27,13 +27,23 @@ const children = (node: Node, at: string): [string, Node][] => [
 ];
 const keywords = (node: Node, at = ''): string[] => [...Object.keys(node).filter((key) => !KEYWORDS.includes(key)).map((key) => `keyword ${key}`), ...children(node, at).flatMap(([path, child]) => keywords(child, path))];
 
-/** Every node of an entity's schema by path: its type and enum, and below the entity itself, what each object must hold. */
-function shape(schema: StrictObject): string[] {
-  const lines = (node: Node, at: string): string[] => [
-    ...(node.type === undefined ? [] : [`${at} ${node.type} ${JSON.stringify(node.enum ?? null)}${at === '' ? '' : ` needs ${[...(node.required ?? [])].sort().join()}`}`]),
-    ...children(node, at).flatMap(([path, child]) => lines(child, path)),
-  ];
-  return [...new Set(lines(z.toJSONSchema(schema) as Node, ''))].sort();
+/** An entity's schema whole, in one order: keys, `required`, and a union's members sorted. Left out are what refuses nothing, and a date
+ * field's `pattern`, which says no more than its contract type, `date`. */
+function shape(schema: StrictObject): unknown {
+  const ordered = (node: Node, key = ''): unknown => {
+    const { $schema: _schema, description: _description, pattern, required, properties, anyOf, items, ...rest } = node;
+    return Object.fromEntries(
+      Object.entries({
+        ...rest,
+        ...(pattern === undefined || /Date$/.test(key) ? {} : { pattern }),
+        ...(required === undefined ? {} : { required: [...required].sort() }),
+        ...(properties === undefined ? {} : { properties: Object.fromEntries(Object.entries(properties).sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, child]) => [name, ordered(child as Node, name)])) }),
+        ...(anyOf === undefined ? {} : { anyOf: anyOf.map((child: Node) => JSON.stringify(ordered(child))).sort() }),
+        ...(items === undefined ? {} : { items: ordered(items) }),
+      }).sort(([a], [b]) => (a < b ? -1 : 1)),
+    );
+  };
+  return ordered(z.toJSONSchema(schema) as Node);
 }
 const keySets = (keys: LineKeys | null | undefined) => (keys === null || keys === undefined ? null : { line: [...keys.line].sort(), detail: Object.fromEntries(Object.entries(keys.detail).sort().map(([key, parts]) => [key, [...parts].sort()])) });
 
@@ -89,13 +99,21 @@ describe('the contract walk (A6.1, A6.2)', () => {
   const vendor = contractEntity('Vendor');
   const bill = contractEntity('Bill');
   const transfer = contractEntity('Transfer');
+  const billLines = (((bill.schema.shape.Line as z.ZodOptional).unwrap() as z.ZodArray).element as z.ZodUnion).options;
   const field = (def: GeneralEntityDef, key: string, type: z.ZodType): GeneralEntityDef => ({ ...def, schema: def.schema.extend({ [key]: type }) as StrictObject });
   const { DisplayName: _DisplayName, ...unnamed } = vendor.schema.shape;
   it.each<[string, GeneralEntityDef, string[]]>([
     ['a `oneOf`', field(vendor, 'Title', z.discriminatedUnion('a', [z.strictObject({ a: z.enum(['x']) }), z.strictObject({ a: z.enum(['y']) })]).optional()), ['keyword oneOf', 'Vendor schema']],
-    ['a `const`', field(vendor, 'Title', z.literal('Dr').optional()), ['keyword const']],
+    ['a `const`', field(vendor, 'Title', z.literal('Dr').optional()), ['keyword const', 'Vendor schema']],
     ['a key too many', field(vendor, 'Balance', z.number().optional()), ['Vendor schema']],
     ['a key missing', { ...vendor, schema: z.strictObject(unnamed) as StrictObject }, ['Vendor schema']],
+    ['a field the union needs', field(vendor, 'DisplayName', z.string()), ['Vendor schema']],
+    ['an entity it can go without', field(vendor, 'entity', z.enum(['Vendor']).optional()), ['Vendor schema']],
+    ['a pattern', field(vendor, 'DisplayName', z.string().regex(/^[a-z]+$/).optional()), ['Vendor schema']],
+    ['a shortest length', field(vendor, 'DisplayName', z.string().min(5).optional()), ['Vendor schema']],
+    ['a longest length', field(vendor, 'DisplayName', z.string().max(3).optional()), ['Vendor schema']],
+    ['a date with a longest length', field(bill, 'TxnDate', z.string().max(3).optional()), ['Bill schema']],
+    ['lines that must all be of one shape', field(bill, 'Line', z.union(billLines.map((line) => z.array(line as z.ZodType))).optional()), ['Bill schema']],
     ['another type', field(vendor, 'Active', z.string().optional()), ['Vendor schema']],
     ['a key missing inside an object', field(vendor, 'WebAddr', z.strictObject({}).optional()), ['Vendor schema']],
     ['a reference with no need of its value', field(vendor, 'TermRef', z.strictObject({ value: z.string().optional(), name: z.string().optional() }).optional()), ['Vendor schema']],
@@ -108,6 +126,10 @@ describe('the contract walk (A6.1, A6.2)', () => {
     ["no step field on Account", { ...contractEntity('Account'), stepFields: [] }, ['Account stepFields']],
   ])('finds %s', async (_name, def, problems) => {
     expect(await walk(testFamilies(def))).toEqual(problems);
+  });
+
+  it('a date may have its pattern', async () => {
+    expect(await walk(testFamilies(field(bill, 'TxnDate', z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/).optional())))).toEqual([]);
   });
 
   it('finds an entity entities.json lacks, and a tool tools.json lacks', async () => {
