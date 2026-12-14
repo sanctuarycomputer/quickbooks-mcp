@@ -25,6 +25,8 @@ const ENTITIES = [
 ] as const;
 const OPS = ["create", "update", "inactivate", "reverse", "restore"] as const;
 const RESULTS = ["sent", "sent-diff", "stale", "failed", "unknown", "unsettled", "refused"] as const;
+/** The results that made what a create or a reversal asked for, so its new record's Id is known (home's LANDED). */
+const LANDED = ["sent", "sent-diff"] as const;
 
 export type GeneralEntity = (typeof ENTITIES)[number];
 export type GeneralOp = (typeof OPS)[number];
@@ -87,6 +89,8 @@ export type ReceiptDoor = { readonly cfg: WriteConfig; readonly kit: Pick<WriteK
 const ATTEMPT =
   /^quickbooks-write:(sanctuary-computer|garden3d|index-space|usb-club):g:(vendor|customer|account|class|item|purchase|bill|billpayment|journalentry|transfer|deposit|vendorcredit):(new:0|[0-9]{1,20}:[0-9]{1,20}):[1-9][0-9]{0,5}$/;
 const DIGEST = /^[0-9a-f]{64}$/;
+/** A field's name, as home's command holds it (FIELD_NAME): it reaches Audit rows. */
+const FIELD_NAME = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
 const MAX_FIELDS = 100;
 const MAX_PENDING = 5;
 
@@ -117,6 +121,7 @@ const LATEST = ["result", "id_after", "sync_token_after", "settled_by"];
 const keysAre = (value: object, keys: readonly string[]): boolean =>
   Object.keys(value).length === keys.length && keys.every((key) => Object.prototype.hasOwnProperty.call(value, key));
 const oneOf = <T>(list: readonly T[], value: unknown): value is T => list.includes(value as T);
+const has = (value: object, key: string): boolean => Object.prototype.hasOwnProperty.call(value, key);
 const isIdOrNull = (value: unknown): boolean => value === null || isId(value);
 const isSettledBy = (value: unknown): value is "read" | null => value === null || value === "read";
 /** In code-unit order. */
@@ -138,26 +143,35 @@ function isLine(line: unknown, company: string): line is GeneralIntentLine {
   if (line.v !== "1.4" || line.kind !== "intent" || line.family !== "general" || !isIsoAt(line.at) || typeof line.reason !== "string") return false;
   if (!oneOf(ENTITIES, entity) || !oneOf(OPS, op) || !Number.isInteger(n)) return false;
   if (makes(op) ? id !== null || token !== null : !isId(id) || !isId(token)) return false;
-  if (!isKeyOf(company, key) || key !== keyFor(named, entity, id, token, n)) return false;
+  // The line's own company is text before its key is made of it: a list of one makes the same key.
+  if (typeof named !== "string" || !isKeyOf(company, key) || key !== keyFor(named, entity, id, token, n)) return false;
   if (op === "create" || op === "update" ? undoOf !== null : !isKeyOf(company, undoOf)) return false;
   return areChanges(op, fields, before, after, digests);
 }
 
-/** The line's changed fields: at most 100 names in order, a digest for each, the two sides holding no other field, a create's or reversal's `before` empty. */
+/**
+ * The line's changed fields, as home's fieldsHold holds them: 1 to 100 names in order, each a name and on `before` or `after`, a digest for
+ * each, the two sides holding no other field, a create's or reversal's `before` empty.
+ */
 function areChanges(op: unknown, fields: unknown, before: unknown, after: unknown, digests: unknown): boolean {
   if (!isRecord(before) || !isRecord(after) || !isRecord(digests)) return false;
   const names = Object.keys(digests);
   if (JSON.stringify(fields) !== JSON.stringify(names) || names.length > MAX_FIELDS || !sorted(names)) return false;
   if (![...Object.keys(before), ...Object.keys(after)].every((name) => names.includes(name))) return false;
+  if (names.length === 0 || !names.every((name) => FIELD_NAME.test(name) && (has(before, name) || has(after, name)))) return false;
   if (makes(op) && Object.keys(before).length > 0) return false;
   return Object.values(digests).every((digest) => typeof digest === "string" && DIGEST.test(digest));
 }
 
-/** An attempt of `company`'s: a valid line and its latest outcome's four, all null when it has none; an Id made only by a create or a reversal. */
+/**
+ * An attempt of `company`'s: a valid line and its latest outcome's four, all null when it has none; an Id made only by a create or a
+ * reversal, and always by one that landed (home's generalOutcomeHolds).
+ */
 function isAttempt(value: Record<string, unknown>, company: string): boolean {
   const { intent, result, id_after: idAfter, sync_token_after: token, settled_by: settledBy } = value;
   if (!isLine(intent, company) || !isSettledBy(settledBy) || !isIdOrNull(idAfter) || !isIdOrNull(token)) return false;
   if (result === null) return idAfter === null && token === null && settledBy === null;
+  if (makes(intent.op) && idAfter === null && oneOf(LANDED, result)) return false;
   return oneOf(RESULTS, result) && (makes(intent.op) || (idAfter === null && settledBy === null));
 }
 
