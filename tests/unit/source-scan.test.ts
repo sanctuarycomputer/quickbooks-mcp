@@ -90,7 +90,7 @@ describe('A1.7: no refresh material, and no disk write, on the token path', () =
   it('fs is loaded in exactly one scanned module, src/clients/config.ts, which imports readFileSync from it and nothing else', () => {
     const loads = TOKEN_PATH.flatMap((f) => refreshFinds(f, fs.readFileSync(path.join(ROOT, f), 'utf8')).filter((x) => x.includes(': loads ')));
     expect(loads).toEqual([expect.stringMatching(/^src\/clients\/config\.ts:\d+: loads fs$/)]);
-    expect(fsBindings('src/clients/config.ts', fs.readFileSync(path.join(ROOT, 'src/clients/config.ts'), 'utf8'))).toEqual(['readFileSync']);
+    expect(fsBindings('src/clients/config.ts', fs.readFileSync(path.join(ROOT, 'src/clients/config.ts'), 'utf8'))).toEqual(['readFileSync', 'realpathSync']); // realpathSync tells two names of one switch file apart; it reads no file's text and writes nothing (433)
   });
 
   it('the scan finds each form it names (identifier, property, string; an fs load by import, require or import(); a write import)', () => {

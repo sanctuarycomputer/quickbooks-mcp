@@ -296,9 +296,9 @@ describe('loadConfig is the only reader of the five', () => {
     expect(READ('QBO_MODE').test('throw new Error(`QBO_MODE is not read`)')).toBe(false);
   });
 
-  it("config.ts takes only readFileSync from fs", () => {
+  it("config.ts takes only readFileSync and realpathSync from fs", () => {
     const config = fs.readFileSync(path.join(ROOT, 'src/clients/config.ts'), 'utf8');
     expect(config.match(/from\s+["'](?:node:)?fs(?:\/[^"']*)?["']/g)).toEqual(['from "fs"']);
-    expect(config).toMatch(/^import \{ readFileSync \} from "fs";$/m);
+    expect(config).toMatch(/^import \{ readFileSync, realpathSync \} from "fs";$/m);
   });
 });
