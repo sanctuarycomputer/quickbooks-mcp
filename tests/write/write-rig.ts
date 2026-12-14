@@ -4,14 +4,17 @@
 // deps anywhere: A3.5); the Stacks fake is the rig's to set; a request may be made to time out or reset (`fail`); `world` lays out one test's
 // switch file, sweep stamp, fake receipt command and books in a temp directory the rig removes, pass or fail; and A3.4's token collector
 // runs after each test: no known token in any result, logged receipt request or stderr line, and no Stacks token in a logged env.
+// Changed by Sanctuary Computer (quickbooks-mcp-433): `contractEntity` and `testFamilies`, general entities built from contract 1.4's
+// entities.json for the tests alone, and a world's `onQuery`, which answers its queries.
 import { afterAll, afterEach, beforeEach, expect, jest } from '@jest/globals';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import https from 'https';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { z } from 'zod';
 import { trapNetwork } from '../fakes/no-network.js';
 import { installStubNetwork, type StubAnswer, type StubCall } from '../fakes/stub-network.js';
 import { stacksFake } from '../fakes/stacks-token.js';
@@ -20,6 +23,7 @@ import { startWriteServer, type WriteTool } from '../../src/allowlist.js';
 import { guardedAxios, secureStart } from '../../src/http-guard.js';
 import { runInCall, setCallToken } from '../../src/clients/call-context.js';
 import type { WriteRuntime } from '../../src/helpers/register-tool.js';
+import type { GeneralEntityDef, GeneralFamilies, StrictObject } from '../../src/write/general/family.js';
 import type { WriteKit } from '../../src/write/kit.js';
 import { writeMode, type WriteMode } from '../../src/write/mode.js';
 import { byId, fixture, type Json } from './derive.js';
@@ -220,6 +224,8 @@ export function world(rig: Rig, script: FakeScript = {}, opts: { switchOn?: bool
     post: ((): StubAnswer => ({ status: 200 })) as (call: StubCall, n: number) => StubAnswer | Promise<StubAnswer>,
     /** Run before a GET is answered from the books (a test's hook: delete the switch, move a clock). */
     onGet: ((): void => undefined) as (path: string, call: StubCall) => void,
+    /** QuickBooks' answer to a query's statement; no rows unless set. */
+    onQuery: ((): Book => ({ QueryResponse: {} })) as (statement: string) => Book,
     start: (kit: Partial<WriteKit> = {}, more: { tools?: readonly WriteTool[]; mode?: WriteMode } = {}) => rig.start({ env: w.env, kit: { wall: () => STAMP_NOW, ...kit }, ...more }),
   };
   let posts = 0;
@@ -227,7 +233,7 @@ export function world(rig: Rig, script: FakeScript = {}, opts: { switchOn?: bool
     if (call.method === 'POST') return w.post(call, posts++);
     const path = qboPath(call);
     w.onGet(path, call);
-    const book = books[path];
+    const book = path === 'query' ? w.onQuery(new URL(call.path!, `https://${QBO_HOST}`).searchParams.get('query')!) : books[path];
     if (book === undefined) return { status: 404, body: JSON.stringify(fixture('faults/get-missing.json')) };
     return 'answer' in book ? (book.answer as StubAnswer) : { status: 200, body: JSON.stringify(book) };
   };
@@ -241,3 +247,56 @@ export const stubOf = (file: Json, headers: Record<string, string> = {}): StubAn
   headers,
   body: typeof file.body === 'string' ? file.body : JSON.stringify(file.body),
 });
+
+type Fields = Record<string, string>;
+type ContractEntity = {
+  entity: string;
+  family: 'list' | 'money';
+  create: Fields;
+  update: Fields;
+  create_required: string[];
+  update_form: GeneralEntityDef['updateForm'];
+  compare: GeneralEntityDef['compare'];
+};
+const CONTRACT = JSON.parse(readFileSync(fakePath('general/entities.json'), 'utf8')) as { $types: Record<string, Fields>; entities: ContractEntity[] };
+
+/** entities.json's type of one field, as zod; a trailing `?` makes it optional. */
+function typeOf(form: string): z.ZodType {
+  if (form.endsWith('?')) return typeOf(form.slice(0, -1)).optional();
+  if (form.endsWith('[]')) return z.array(typeOf(form.slice(0, -2)));
+  if (form.startsWith('(')) return z.union(form.slice(1, -1).split(' | ').map(typeOf) as [z.ZodType, z.ZodType]);
+  if (form.startsWith('enum(')) return z.enum(form.slice(5, -1).split('|') as [string, ...string[]]);
+  if (['string', 'date', 'datetime'].includes(form)) return z.string();
+  if (form === 'number') return z.number();
+  if (form === 'boolean') return z.boolean();
+  if (form === 'ref') return z.strictObject({ value: z.string(), name: z.string().optional() });
+  const fields = CONTRACT.$types[form];
+  if (fields === undefined) throw new Error(`entities.json has no type ${form}`);
+  return z.strictObject(Object.fromEntries(Object.entries(fields).filter(([key]) => key !== '$path').map(([key, type]) => [key, typeOf(type)])));
+}
+
+/** A general entity as entities.json has it, every field optional; its build step sends the call's fields unless one is given. */
+export function contractEntity(name: string, build: GeneralEntityDef['build'] = async ({ fields }) => ({ ok: true, fields, query: {} })): GeneralEntityDef {
+  const row = CONTRACT.entities.find(({ entity }) => entity === name);
+  if (row === undefined) throw new Error(`entities.json has no ${name}`);
+  const fields = Object.entries({ ...row.create, ...row.update }).map(([key, type]) => [key, typeOf(type.replace(/\?$/, '?'))]);
+  return {
+    entity: name,
+    family: row.family,
+    schema: z.strictObject({ entity: z.enum([name]), ...Object.fromEntries(fields) }) as StrictObject,
+    createRequired: row.create_required,
+    updateForm: row.update_form,
+    compare: row.compare,
+    stepFields: name === 'Account' ? ['SubAccount'] : [],
+    build,
+  };
+}
+
+/** Families holding these entities, each in its own family, in the order given. */
+export function testFamilies(...entities: GeneralEntityDef[]): GeneralFamilies {
+  const family = (which: 'list' | 'money') => {
+    const held = entities.filter((def) => def.family === which);
+    return { names: held.map(({ entity }) => entity), entities: held };
+  };
+  return { list: family('list'), money: family('money'), undo: { names: [], tools: () => [] } };
+}
