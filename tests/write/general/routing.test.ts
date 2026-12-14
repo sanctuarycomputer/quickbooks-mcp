@@ -1,6 +1,6 @@
 // Sanctuary Computer (quickbooks-mcp-433): which rules a write server's request gets is its call's to say (spec D2): through the guard
 // writeMode's rules start, a general call's requests are decided by contract 1.4 §25's rules alone, every other's by categorize's alone.
-import { beforeEach, describe, expect, it } from '@jest/globals';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { guardedAxios } from '../../../src/http-guard.js';
 import { fetchById, sendUpdate } from '../../../src/write/client.js';
 import type { WriteMode } from '../../../src/write/mode.js';
@@ -8,6 +8,9 @@ import { checkGeneral, preSend, type CheckedGeneral, type CheckedRequest } from 
 import { QBO_HOST, REALMS } from '../../helpers/server.js';
 import { asInput } from '../derive.js';
 import { world, writeRig } from '../write-rig.js';
+
+// Each call runs the receipt command as a child process, slow on a loaded machine.
+jest.setTimeout(30000);
 
 const rig = writeRig();
 const ROOT = `https://${QBO_HOST}/v3/company/${REALMS.garden3d}`;

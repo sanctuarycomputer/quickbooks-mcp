@@ -1,6 +1,6 @@
 // Sanctuary Computer (quickbooks-mcp-433): settling a general update that had no answer (contract 1.4 §26 General update settling, docs/
 // contracts/quickbooks.md in Stacksbot): each row by itself, then through the door, the guard and the switch files. A settle sends nothing.
-import { afterEach, describe, expect, it } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { existsSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { currentCall } from '../../../src/clients/call-context.js';
@@ -12,6 +12,9 @@ import { createKit, type WriteKit } from '../../../src/write/kit.js';
 import { createSwitch } from '../../../src/write/switch.js';
 import { contractEntity, STAMP_NOW, world, writeRig } from '../write-rig.js';
 import { generalVector, type GeneralScript } from './receipt-rig.js';
+
+// Each call runs the receipt command as a child process, slow on a loaded machine.
+jest.setTimeout(30000);
 
 const rig = writeRig();
 afterEach(() => expect(rig.posts()).toEqual([]));

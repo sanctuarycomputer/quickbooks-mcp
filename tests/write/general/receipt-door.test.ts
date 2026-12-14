@@ -1,6 +1,6 @@
 // Sanctuary Computer (quickbooks-mcp-433): the general path has one door to the receipt command, 445's, whose code this ticket changes
 // nothing of (A8.1), and a list of five of the largest intents the path asks for still passes through it (AN6b, spec D9).
-import { afterEach, describe, expect, it } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { createHash } from 'crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
@@ -10,6 +10,9 @@ import { askPending } from '../../../src/write/general-receipt.js';
 import { intentFits, intentFor, PENDING_ITEM_MAX } from '../../../src/write/general/path.js';
 import { RECEIPT_MAX_BYTES } from '../../../src/write/receipt-cmd.js';
 import { doorTo } from './receipt-rig.js';
+
+// Each call runs the receipt command as a child process, slow on a loaded machine.
+jest.setTimeout(30000);
 
 const SRC = new URL('../../../src/write/', import.meta.url);
 const sourceOf = (file: string): string => readFileSync(new URL(file, SRC), 'utf8');

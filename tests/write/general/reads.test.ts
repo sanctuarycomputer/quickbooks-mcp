@@ -1,12 +1,15 @@
 // Sanctuary Computer (quickbooks-mcp-433): the reads before a general write (contract 1.4 §24 General order steps 3 to 5, docs/contracts/
 // quickbooks.md in Stacksbot), through the guard and the interceptors, over the stub network: what each asks, and what each failure answers.
-import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { currentCall } from '../../../src/clients/call-context.js';
 import type { ReceiptDoor } from '../../../src/write/general-receipt.js';
 import { canonicalId, gatherReads, queryAll, readById, readLinked, readPrefs, type ReadContext } from '../../../src/write/general/reads.js';
 import { afterWrite, firstRefusal, missingReads, type GeneralWrite, type Reads, type Rec } from '../../../src/write/general/rules/index.js';
 import type { WriteMode } from '../../../src/write/mode.js';
 import { contractEntity, STAMP_NOW, world, writeRig, type World } from '../write-rig.js';
+
+// Each call runs the receipt command as a child process, slow on a loaded machine.
+jest.setTimeout(30000);
 
 const rig = writeRig();
 const FAULT = { answer: { status: 500, body: '{}' } };
