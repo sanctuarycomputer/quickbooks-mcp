@@ -6,7 +6,7 @@ import { jest } from '@jest/globals';
 import { readFileSync } from 'fs';
 import { askCreated, askIntent, askLookup, askOutcome, askPending, askUndone, type GeneralIntent, type ReceiptDoor } from '../../../src/write/general-receipt.js';
 import { pendingOk, pingOk } from '../../../src/write/answers.js';
-import { sha256Hex } from '../../../src/write/canonical.js';
+import { canonicalJson, sha256Hex } from '../../../src/write/canonical.js';
 import { runReceipt } from '../../../src/write/receipt-cmd.js';
 import { doorTo, generalFake, generalVector, generalVectors } from './receipt-rig.js';
 
@@ -217,6 +217,20 @@ describe('A3: the general fake receipt command', () => {
   const failed = (error: object) => ({ ...sent(), result: 'failed', sync_token_after: null, error });
   const diffed = (diff: unknown[]) => ({ ...sent(), result: 'sent-diff', diff });
   const NEW_5 = 'quickbooks-write:garden3d:g:purchase:new:5:1';
+  // FA2, FB4: home's DEPTH_MAX (general-receipts.mjs shallow): a side nests at most 100 objects and arrays, the side itself the first.
+  /** `levels` arrays, one in the next, around a string. */
+  const nest = (levels: number): unknown => (levels === 0 ? 'x' : [nest(levels - 1)]);
+  /** An update whose `side` holds EntityRef nested `levels` arrays deep below the side, its digest right. */
+  const deep = (side: 'before' | 'after', levels: number) =>
+    side === 'after'
+      ? { ...good(), after: { EntityRef: nest(levels) }, digests: { EntityRef: sha256Hex(canonicalJson(nest(levels))) } }
+      : { ...good(), before: { EntityRef: nest(levels) }, after: {}, digests: { EntityRef: sha256Hex('null') } };
+  it('takes a before and an after nested as deep as home’s command takes: 100 levels, the side itself the first', async () => {
+    const fake = generalFake();
+    await ask(fake, deep('after', 99));
+    await ask(fake, deep('before', 99));
+    expect(fake.log().map(({ refused }) => refused)).toEqual([false, false]);
+  });
   it.each<[string, () => unknown]>([
     ['no family', () => ({ ...good(), family: undefined })],
     ['another family', () => ({ ...good(), family: 'categorize' })],
@@ -265,6 +279,8 @@ describe('A3: the general fake receipt command', () => {
     ['a diff out of order', () => diffed(['TxnDate', 'EntityRef'])],
     ['a diff holding a number', () => diffed([5])],
     ['no object', () => [1]],
+    ['an after nested 101 levels', () => deep('after', 100)],
+    ['a before nested 101 levels', () => deep('before', 100)],
   ])('refuses a request with %s as bad-request', async (_what, request) => {
     const fake = generalFake({ intent: ['intent-update-ok.json'], lookup: ['lookup-ok.json'], outcome: ['outcome-sent.json'] });
     expect(await ask(fake, request() as object)).toEqual({ ok: false, reason: 'bad-request', cause: 'bad-request' });
