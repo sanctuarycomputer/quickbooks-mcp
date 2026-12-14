@@ -28,14 +28,15 @@ const children = (node: Node, at: string): [string, Node][] => [
 const keywords = (node: Node, at = ''): string[] => [...Object.keys(node).filter((key) => !KEYWORDS.includes(key)).map((key) => `keyword ${key}`), ...children(node, at).flatMap(([path, child]) => keywords(child, path))];
 
 /** An entity's schema whole, in one order: keys, `required`, and a union's members sorted. Left out are what refuses nothing, and a date
- * field's `pattern`, which says no more than its contract type, `date`. */
+ * field's `pattern` that takes a date, which says no more than its contract type, `date`. */
 function shape(schema: StrictObject): unknown {
   const ordered = (node: Node, key = ''): unknown => {
-    const { $schema: _schema, description: _description, pattern, required, properties, anyOf, items, ...rest } = node;
+    const { $schema: _schema, description: _description, pattern, enum: values, required, properties, anyOf, items, ...rest } = node;
     return Object.fromEntries(
       Object.entries({
         ...rest,
-        ...(pattern === undefined || /Date$/.test(key) ? {} : { pattern }),
+        ...(pattern === undefined || (/Date$/.test(key) && new RegExp(pattern).test('2026-12-31')) ? {} : { pattern }),
+        ...(values === undefined ? {} : { enum: [...values].sort() }),
         ...(required === undefined ? {} : { required: [...required].sort() }),
         ...(properties === undefined ? {} : { properties: Object.fromEntries(Object.entries(properties).sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, child]) => [name, ordered(child as Node, name)])) }),
         ...(anyOf === undefined ? {} : { anyOf: anyOf.map((child: Node) => JSON.stringify(ordered(child))).sort() }),
@@ -72,6 +73,7 @@ async function walk(families: GeneralFamilies): Promise<string[]> {
     const contract = contractEntity(def.entity);
     const checks: [string, boolean][] = [
       ['schema', same(shape(def.schema), shape(contract.schema))],
+      ['refinement', (def.schema.def.checks ?? []).length === 0],
       ['createRequired', same(def.createRequired, contract.createRequired)],
       ['updateForm', def.updateForm === contract.updateForm],
       ['guard form', guardForm(def.entity) === def.updateForm],
@@ -114,6 +116,8 @@ describe('the contract walk (A6.1, A6.2)', () => {
     ['a longest length', field(vendor, 'DisplayName', z.string().max(3).optional()), ['Vendor schema']],
     ['a date with a longest length', field(bill, 'TxnDate', z.string().max(3).optional()), ['Bill schema']],
     ['lines that must all be of one shape', field(bill, 'Line', z.union(billLines.map((line) => z.array(line as z.ZodType))).optional()), ['Bill schema']],
+    ['a date pattern no date meets', field(bill, 'TxnDate', z.string().regex(/^never$/).optional()), ['Bill schema']],
+    ['a refinement of its own', { ...vendor, schema: vendor.schema.refine(() => true) as StrictObject }, ['Vendor refinement']],
     ['another type', field(vendor, 'Active', z.string().optional()), ['Vendor schema']],
     ['a key missing inside an object', field(vendor, 'WebAddr', z.strictObject({}).optional()), ['Vendor schema']],
     ['a reference with no need of its value', field(vendor, 'TermRef', z.strictObject({ value: z.string().optional(), name: z.string().optional() }).optional()), ['Vendor schema']],
@@ -126,6 +130,12 @@ describe('the contract walk (A6.1, A6.2)', () => {
     ["no step field on Account", { ...contractEntity('Account'), stepFields: [] }, ['Account stepFields']],
   ])('finds %s', async (_name, def, problems) => {
     expect(await walk(testFamilies(def))).toEqual(problems);
+  });
+
+  it('an enum may list its values in another order', async () => {
+    const purchase = contractEntity('Purchase');
+    const swapped = z.strictObject({ value: z.string(), name: z.string().optional(), type: z.enum(['Customer', 'Vendor']) });
+    expect(await walk(testFamilies(field(purchase, 'EntityRef', swapped.optional())))).toEqual([]);
   });
 
   it('a date may have its pattern', async () => {
