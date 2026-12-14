@@ -144,6 +144,11 @@ describe('the intent (§28)', () => {
     expect(intentFor('create', 'Class', null, null, null, { Name: 'A' }, 'why')).toMatchObject({ id: null, sync_token: null, before: {}, after: { Name: 'A' } });
   });
 
+  it('a field the change clears is on the before side alone, its digest null’s, as 444’s undo asks (T5-3)', () => {
+    expect(intentFor('update', 'Vendor', '5101', '2', { CompanyName: 'A' }, { CompanyName: CLEAR }, 'why')).toMatchObject({ fields: ['CompanyName'], before: { CompanyName: 'A' }, digests: { CompanyName: hash(null) } });
+    expect(intentFor('update', 'Vendor', '5101', '2', { CompanyName: 'A' }, { CompanyName: CLEAR }, 'why').after).toEqual({});
+  });
+
   it('an update’s asks only for what it changes', async () => {
     const { asked } = await built('vendor-update', answering({}), { DisplayName: 'Fixture Vendor' });
     expect(asked).toMatchObject([{ fields: ['CompanyName'], before: {}, after: { CompanyName: 'Fixture Vendor Co' } }]);

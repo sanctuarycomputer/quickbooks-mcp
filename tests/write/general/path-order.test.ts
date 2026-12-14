@@ -170,6 +170,13 @@ describe('the first step that refuses answers, and no later one runs (A1.1)', ()
     expect(g.cmds()).toEqual(['pending', 'pending']);
   });
 
+  it('5: on an update the linked transaction is read before undone is asked (T5-2)', async () => {
+    const given = params('billpayment-update', { Line: [{ Amount: 120, LinkedTxn: [{ TxnId: '6201', TxnType: 'Bill' }] }, { Amount: 1, LinkedTxn: [{ TxnId: '7', TxnType: 'VendorCredit' }] }] });
+    const g = generalWorld(rig, { undone: ['undone-key-true.json'], intent: [intentOk(given)] });
+    expect(reasonOf(await g.call(given))).toBe('reason: write:not-found');
+    expect(g.cmds()).toEqual(['pending']);
+  });
+
   it('8: a body that isn’t the fetched record outside the changes', async () => {
     const given = params('transfer-update');
     const g = generalWorld(rig, { intent: [intentOk(given)] });

@@ -15,7 +15,7 @@ import { isId, isRecord } from "../rules.js";
 import { readSweep } from "../sweep.js";
 import type { Switch } from "../switch.js";
 import { updateBody } from "./compare/form.js";
-import type { Changes } from "./compare/record.js";
+import { CLEAR, type Changes } from "./compare/record.js";
 import { selfCheck } from "./compare/self-check.js";
 import { declaredFields, pathOf, type BuildAnswer, type GeneralEntityDef } from "./family.js";
 import { canonicalId, gatherReads, readById, readLinked, readPrefs } from "./reads.js";
@@ -77,8 +77,9 @@ export function intentFor(op: "create" | "update", entity: EntityName, id: strin
   // The default sort is by code unit.
   const fields = Object.keys(changes).sort();
   const before = Object.fromEntries(fields.flatMap((field) => (own(fetched ?? {}, field) === undefined ? [] : [[field, fetched?.[field]]])));
-  const after = Object.fromEntries(fields.map((field) => [field, changes[field]]));
-  const digests = Object.fromEntries(fields.map((field) => [field, sha256Hex(canonicalJson(after[field]))]));
+  // A cleared field has no value after, and hashes as null.
+  const after = Object.fromEntries(fields.flatMap((field) => (changes[field] === CLEAR ? [] : [[field, changes[field]]])));
+  const digests = Object.fromEntries(fields.map((field) => [field, sha256Hex(canonicalJson(own(after, field) ?? null))]));
   return { entity, op, id, sync_token: syncToken, fields, before, after, digests, reason, undo_of: null };
 }
 

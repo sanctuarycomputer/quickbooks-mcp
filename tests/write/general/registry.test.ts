@@ -98,7 +98,7 @@ describe('start (A5.5, A5.6)', () => {
 });
 
 describe('qbo_write', () => {
-  it('is off until its path is built: nothing is asked of the receipt command or QuickBooks', async () => {
+  it('is off where no general switch is named: nothing is asked of the receipt command or QuickBooks', async () => {
     const w = world(rig, {}, { general: {} });
     const { client } = await w.start({}, { families: families() });
     const result = await client.callTool({ name: 'qbo_write', arguments: { company: 'garden3d', params: { op: 'create', reason: 'r', record: { entity: 'Vendor', DisplayName: 'x' } } } });
