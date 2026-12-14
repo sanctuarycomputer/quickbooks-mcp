@@ -105,7 +105,7 @@ Every failure is one error, `refused to start: <reason>`.
 
 **Removed.** The OAuth sign-in flow, the auth server, the token store with its refresh and rotation, the switches that disabled write, update and delete tools, the attachable upload (its tool and handler) and the attachable file source.
 
-**Unregistered, not removed.** The other create, update and delete tools and their handlers are still in `src/tools/` and `src/handlers/` as upstream wrote them, but nothing registers them: `src/index.ts` passes only the allowlisted tools to `startReadServer`, or only write mode's five to `startWriteServer`, and an unlisted name refuses either start.
+**Unregistered, not removed.** The other create, update and delete tools and their handlers are still in `src/tools/` and `src/handlers/` as upstream wrote them, but nothing registers them: `src/index.ts` passes only the allowlisted tools to `startReadServer`, or only the tools write mode lists to `startWriteServer`, and an unlisted name refuses either start.
 
 **Tokens and companies.** The Stacks token client, the `company` argument on every read tool and the real `qbo_companies` answer are in place: see [Configuration](#configuration) and [Call flow](#call-flow). The HTTP guard is described under [HTTP guard](#http-guard).
 
@@ -220,7 +220,7 @@ A fifth, `QBO_GENERAL_WRITE_SWITCH`, is optional: the path of `qbo_write`'s own 
 
 The config holds each value as given. `loadWriteConfig` also keeps `NOTION_API_KEY`, `TZ` and `PATH` from the same environment, each only when set, as given and unchecked: they never refuse a start, and they are the only other keys the receipt command's environment is built from (see [The receipt command](#the-receipt-command)).
 
-**The guard's two extra rules.** The write mode's rules (`decideWrite` in `src/write/guard-rules.ts`) are asked first. Every POST with no `params` is theirs, whatever its URL: one that is not in the update form (another path, host, query or operation) is refused `write-update`, never by a read rule. A GET with no `params` is theirs when its whole URL, as written, is the by-id fetch form. They also refuse what `decide` would allow as `reports`. What they do not match goes to 291's `decide`.
+**The guard's two extra rules.** The write mode's rules (`decideWrite` in `src/write/guard-rules.ts`) are asked first, for every call but a general one, whose rules are its own (see [The general write path](#the-general-write-path)). Every POST with no `params` is theirs, whatever its URL: one that is not in the update form (another path, host, query or operation) is refused `write-update`, never by a read rule. A GET with no `params` is theirs when its whole URL, as written, is the by-id fetch form. They also refuse what `decide` would allow as `reports`. What they do not match goes to 291's `decide`.
 
 - `entity-by-id-write`: `GET https://quickbooks.api.intuit.com/v3/company/<R>/<purchase|bill|account|class>/<id>?minorversion=75`, with `<id>` of 1 to 20 digits. It needs a tool call and a realm the call may use, else it is refused `entity-by-id-write`. A request that carries `X-Api-Key` is refused `credential-crossing`, and one with a body `body`. (Contract 1.1's §16 named this rule `entity-by-id`; 1.2 renamed it `entity-by-id-write`, as the code does. The read server's `entity-by-id` rule, in §6, is unchanged.) A by-id GET in any other form (any other entity but the kept `companyinfo` form, another query key or another minor version) is refused by `decide`.
 - `write-update`: `POST` to `https://quickbooks.api.intuit.com/v3/company/<R>/purchase` or `https://quickbooks.api.intuit.com/v3/company/<R>/bill` with the query `operation=update&minorversion=75` or `minorversion=75&operation=update`. It needs a tool call, the call's company and a realm the call may use. The body must be a string that parses as a JSON object with a string `Id`, a string `SyncToken` and `sparse` equal to `true`. Last of all, it takes a capability. Whatever fails is refused `write-update`, except that a request that carries `X-Api-Key` is refused `credential-crossing` and a body that is not JSON `guard-error`.
@@ -232,7 +232,7 @@ The config holds each value as given. `loadWriteConfig` also keeps `NOTION_API_K
 
 **The update is sent once.** `sendUpdate` in `src/write/client.ts` takes a checked request only (a `dry` one is refused, and so is one for another company's call, or with no call that has a token and realm); its capability must be registered, else the guard refuses it. It POSTs the checked body text as it is, once, through the guarded axios instance, with a 15 second limit. The interceptors that resend a GET after a 401 or 429 resend no POST, and `sendUpdate` never sends again, whatever comes of it, a request that failed on the network included: its capability is used up before the request leaves. It answers any whole HTTP answer (status, parsed body, and an `intuit_tid` of the right form that holds no token of the call's) and rejects when there is none, an answer cut off in its body included.
 
-**The pre-send check** (`preSend` in `src/write/pre-send.ts`). It sends only GETs, through the guard, for the current call's company, and it is the only code that makes a checked request: the class is frozen and its constructor needs a private token. The rules run in this order, and the first to fail answers:
+**The pre-send check** (`preSend` in `src/write/pre-send.ts`). It sends only GETs, through the guard, for the current call's company, and it is the only code that makes a checked request for categorize and undo (`checkGeneral`, in the same file, makes a general write's, of a class of its own): the class is frozen and its constructor needs a private token. The rules run in this order, and the first to fail answers:
 
 | Step | Reason when it fails | What must hold |
 |------|--------|-----------------|
@@ -317,9 +317,9 @@ These four are texts beyond spec §6's table (§6 gives `write:unknown` four: a 
 |------|--------------|-------|
 | 1 | The sweep stamp, then both switches. Nothing is asked of anything else. | `sweep.ts`, `generalOn` |
 | 2 | The params, checked by the SDK before the handler runs. | `tool.ts` |
-| 3 | The call is prepared; `pending` is asked, and the company's unanswered updates of at least 10 minutes are settled, the oldest first. | `settle.ts` |
+| 3 | The call is prepared; `pending` is asked, and the company's unanswered updates of at least 10 minutes are settled, the oldest first, from the five attempts `pending` lists. | `settle.ts` |
 | 4 | The preferences and the record, then every read the rules list, round by round. Ids are used as QuickBooks stores them, with no leading zeros. | `reads.ts` |
-| 5 | The rules, then a payment's linked credits and journal entries, then whether the update was undone. | `rules/`, `readLinked` |
+| 5 | The rules, then a payment's linked credits and journal entries, then, for an update, whether an undo of the record's create stands. | `rules/`, `readLinked` |
 | 6 | The SyncToken given is the one read. | `path.ts` |
 | 7 | The entity's build step, on copies, and the checks of its answer (`checkBuilt`); then an update's body. | `path.ts`, `compare/form.ts` |
 | 8 | An update's self-check: its body against the record read. | `compare/self-check.ts` |
@@ -330,7 +330,7 @@ These four are texts beyond spec §6's table (§6 gives `write:unknown` four: a 
 
 **The send** (`send.ts`). `checkGeneral` makes the checked request, the registry takes its capability, and `postGeneral` sends its text once. The URL carries `requestid`, the first 40 hex characters of the SHA-256 of the attempt key, and an Item update `include=donotupdateaccountontxns`. A request the check, the registry or the guard refuses never left, so it is `fork-error` with its receipt and no outcome. Any other failure, one in reading the answer included, is `write:unknown`. After a 401 the kept token is left as it is: the next call's first GET meets the 401 and takes a new one.
 
-**Settling** (`settleRow` in `settle.ts`), by one read of the record: no such record is `unsettled` (`note: deleted`); no answer is `unknown`; the SyncToken not moved and every field as before, a reference's name aside, is `failed`; moved, with every field as asked, is `sent`; anything else is `sent-diff`. A create is left pending: nothing settles one yet.
+**Settling** (`settleRow` in `settle.ts`), by one read of the record: no such record is `unsettled` (`note: deleted`); no answer is `unknown`; the SyncToken not moved and every field as before, a reference's name aside, is `failed`; moved, with every field as asked, is `sent`; anything else is `sent-diff`. A create is left pending: nothing settles one yet, and an update behind five of them isn't listed, so it waits too.
 
 **The switches.** `generalOn` needs `QBO_WRITE_SWITCH`'s file and `QBO_GENERAL_WRITE_SWITCH`'s; unset or empty, the second is off. `loadWriteConfig` refuses a start where both name one file, each path resolved through its links. `turnOffBoth` deletes both, through the server's one latch: a file that can't be deleted turns off categorize and `qbo_write` until the restart.
 
