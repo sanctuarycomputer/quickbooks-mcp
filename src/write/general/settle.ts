@@ -12,7 +12,7 @@ import type { Refusal } from "../pre-send.js";
 import { SWITCH_TAIL } from "../results.js";
 import type { Switch } from "../switch.js";
 import { compareStored, type CompareRow } from "./compare/compare.js";
-import { CLEAR } from "./compare/record.js";
+import { CLEAR, sameAsCurrent } from "./compare/record.js";
 import { pathOf, type ById, type GeneralEntityDef } from "./family.js";
 import { canonicalId, isSyncToken, readById } from "./reads.js";
 import { own, text } from "./rules/record.js";
@@ -50,7 +50,9 @@ export function settleRow({ intent }: GeneralAttempt, read: Read, row: CompareRo
   const json = (of: Record<string, unknown>, field: string): string => canonicalJson(own(of, field) ?? null);
   // QuickBooks moves it on every write it stores, so one that hasn't moved stored none (spec D6).
   const moved = token !== intent.sync_token;
-  if (!moved && fields.every((field) => json(record, field) === json(before, field))) return outcome("failed", { sync_token_after: token });
+  // A reference's name is QuickBooks' own: what it names can be renamed, and no version moves.
+  const unchanged = (field: string): boolean => json(record, field) === json(before, field) || sameAsCurrent(own(before, field), own(record, field), field);
+  if (!moved && fields.every(unchanged)) return outcome("failed", { sync_token_after: token });
 
   const hashed = fields.filter((field) => sha256Hex(json(record, field)) !== digests[field]);
   const diff = row === undefined ? hashed : relaxed(intent, record, row).filter((name) => hashed.includes(name.split(".")[0]));

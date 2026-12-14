@@ -101,6 +101,19 @@ describe('settleRow (A4.1)', () => {
     expect(settleRow(attempt(), found(stored({ EntityRef: { value: '5101', type: 'Vendor', name: 'A' } })), PURCHASE).result).toBe('sent');
   });
 
+  it('a write that changed nothing never turns writes off, though what it names was renamed since (d-20261214-101837395)', () => {
+    const named = (name: string): Rec => ({ AccountRef: { value: '77', name } });
+    const held = (name: string) => [line({ Id: '1', LineNum: 1, AccountBasedExpenseLineDetail: named(name) })];
+    const resent = attempt({ before: { Line: held('Rent') }, after: { Line: [line()] } });
+    expect(settleRow(resent, found({ Id: '6101', SyncToken: '5', Line: held('Rent') }), PURCHASE).result).toBe('failed');
+    expect(settleRow(resent, found({ Id: '6101', SyncToken: '5', Line: held('Office rent') }), PURCHASE)).toMatchObject({ result: 'failed', sync_token_after: '5' });
+    const payee = attempt({ before: { EntityRef: { value: '5100', type: 'Vendor', name: 'A' } } });
+    expect(settleRow(payee, found(stored({ SyncToken: '5', EntityRef: { value: '5100', type: 'Vendor', name: 'B' } })), PURCHASE).result).toBe('failed');
+    // Another reference, or another amount, is a change QuickBooks' version doesn't show.
+    expect(settleRow(payee, found(stored({ SyncToken: '5', EntityRef: { value: '5102', type: 'Vendor', name: 'A' } })), PURCHASE).result).toBe('sent-diff');
+    expect(settleRow(resent, found({ Id: '6101', SyncToken: '5', Line: [{ ...held('Rent')[0], Amount: 6 }] }), PURCHASE).result).toBe('sent-diff');
+  });
+
   it('a Line-only update that never landed is failed, not sent (A4.4)', () => {
     const lines = [line({ Id: '1', LineNum: 1 })];
     expect(settleRow(attempt({ before: { Line: lines }, after: { Line: [line()] } }), found({ Id: '6101', SyncToken: '5', Line: lines }), PURCHASE)).toMatchObject({ result: 'failed', sync_token_after: '5' });
