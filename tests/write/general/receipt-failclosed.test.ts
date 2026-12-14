@@ -143,6 +143,8 @@ const LINES: [string, (intent: Json) => Json][] = [
   ['a field outside the line', line({ extra: 1 })],
   ['another company than its key’s', line({ company: 'usb-club' })],
   ['another company, its key’s too', line({ company: 'usb-club', key: KEY.replace(CO, 'usb-club') })],
+  // FB1: a company that isn't text makes the same key in a template string, so only the type check decides it.
+  ['a company that is a list', line({ company: [CO] })],
   ['another entity than its key’s', line({ entity: 'Bill' })],
   ['an entity in its path’s case', line({ entity: 'purchase' })],
   ['an entity that isn’t general', line({ entity: 'Invoice', key: KEY.replace('purchase', 'invoice') })],
@@ -164,7 +166,14 @@ const LINES: [string, (intent: Json) => Json][] = [
   ['a create with a before', line({ op: 'create', id: null, sync_token: null, key: KEY.replace('6101:5', 'new:0'), before: { EntityRef: {} } })],
   ['a reason that isn’t text', line({ reason: null })],
   ['fields that aren’t a list', line({ fields: 'EntityRef' })],
-  ['fields out of order', line({ fields: ['TxnDate', 'EntityRef'], digests: { TxnDate: HASH, EntityRef: HASH } })],
+  [
+    'fields out of order',
+    line({ fields: ['TxnDate', 'EntityRef'], digests: { TxnDate: HASH, EntityRef: HASH }, after: { EntityRef: { value: '5101', type: 'Vendor' }, TxnDate: '2026-12-01' } }),
+  ],
+  // FB3: home's fieldsHold: at least one field, each a name (FIELD_NAME), each on before or after.
+  ['no fields, its digests an empty object', line({ fields: [], digests: {}, before: {}, after: {} })],
+  ['a field on neither side', line({ after: {} })],
+  ['a field name that isn’t a name', line({ fields: ['a b'], digests: { 'a b': HASH }, after: { 'a b': 1 } })],
   ['a field with no digest', line({ fields: ['EntityRef', 'TxnDate'] })],
   ['a digest with no field', line({ digests: { EntityRef: HASH, TxnDate: HASH } })],
   ['a digest that isn’t a SHA-256', line({ digests: { EntityRef: HASH.toUpperCase() } })],
@@ -179,7 +188,7 @@ const LINES: [string, (intent: Json) => Json][] = [
     'a reversal with a before',
     line({ op: 'reverse', id: null, sync_token: null, key: KEY.replace('6101:5', 'new:0'), undo_of: KEY, before: { EntityRef: {} } }),
   ],
-  ['an after that is a list', line({ after: [] })],
+  ['an after that is a list', line({ before: { EntityRef: { value: '5100', type: 'Vendor' } }, after: [] })],
   ['a before outside its fields', line({ before: { TxnDate: '2026-12-01' } })],
   ['an after outside its fields', line({ after: { TxnDate: '2026-12-01' } })],
   ['an undo_of on an update', line({ undo_of: KEY })],
@@ -189,7 +198,8 @@ const LINES: [string, (intent: Json) => Json][] = [
   ['an undo_of of new with a SyncToken', line({ op: 'restore', undo_of: KEY.replace('6101', 'new') })],
 ];
 const names = (count: number): string[] => Array.from({ length: count }, (_, i) => `F${String(i).padStart(3, '0')}`);
-const wide = (count: number) => line({ fields: names(count), digests: Object.fromEntries(names(count).map((name) => [name, HASH])), after: {} });
+const wide = (count: number) =>
+  line({ fields: names(count), digests: Object.fromEntries(names(count).map((name) => [name, HASH])), after: Object.fromEntries(names(count).map((name) => [name, 1])) });
 
 /** An answer carrying `item`'s attempt, as each of the two requests gives it. */
 const carrying: Record<string, (item: Json) => Json> = {
@@ -223,6 +233,21 @@ describe.each(['pending', 'lookup'])('A4: %s refuses an attempt whose line', (ro
     ['an id_after that is a number', { id_after: 1 }],
   ])('has, on a create, %s', async (_what, change) => {
     expect(await ofCreate(carrying[row]({ ...open, intent: create, result: 'unknown', ...change }))).toEqual(FAILED);
+  });
+
+  const reversal = { ...create, op: 'reverse', undo_of: undoOf };
+  it('baseline: a create or a reversal whose latest result didn’t land has no Id, and is valid', async () => {
+    for (const intent of [create, reversal])
+      for (const result of row === 'pending' ? ['unknown'] : ['stale', 'failed', 'unknown', 'unsettled', 'refused']) {
+        const answer = carrying[row]({ ...open, intent, result });
+        expect([intent.op, result, await ofCreate(answer)]).toEqual([intent.op, result, answer]);
+      }
+  });
+
+  // FB2: home's generalOutcomeHolds: a :new: key's outcome that landed has an id_after. Pending lists no landed attempt (its own rule).
+  it.each(['sent', 'sent-diff'])('has, on a create or a reversal, a latest %s with no id_after', async (result) => {
+    for (const intent of [create, reversal])
+      expect([intent.op, await ofCreate(carrying[row]({ ...open, intent, result, sync_token_after: '0' }))]).toEqual([intent.op, FAILED]);
   });
 
   const lower = (entity: string) => entity.toLowerCase();
