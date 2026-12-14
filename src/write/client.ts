@@ -1,10 +1,12 @@
 // Sanctuary Computer (quickbooks-mcp-293): write mode's own QuickBooks requests (spec A2.1, A2.16), through the guarded axios instance, so
 // 291's guard decides each one and 286's interceptors give a GET its one 401 and one 429 resend. Nothing is cached. The update is sent
 // once, whatever comes of it: those interceptors resend no POST.
+// Changed by Sanctuary Computer (quickbooks-mcp-433): the general path's reads, by id and a query's page (contract 1.4 §24, §25).
 import { currentCall, type CallStore } from "../clients/call-context.js";
 import { QBO_HOST } from "../clients/guard-decide.js";
 import { QBO_LIMIT_MS } from "../clients/qbo-transport.js";
 import { guardedAxios } from "../http-guard.js";
+import type { GeneralEntity } from "./general/guard.js";
 // pre-send.ts imports this module too, which holds only while neither uses the other as it loads.
 import { isChecked, type CheckedRequest } from "./pre-send.js";
 
@@ -20,7 +22,7 @@ export type UpdateAnswer = Answer & { intuit_tid?: string };
 
 const company = (realm: string): string => `https://${QBO_HOST}/v3/company/${realm}`;
 
-export function byIdUrl(realm: string, entity: FetchEntity, id: string): string {
+export function byIdUrl(realm: string, entity: FetchEntity | GeneralEntity | "invoice", id: string): string {
   return `${company(realm)}/${entity}/${id}?minorversion=${MINOR_VERSION}`;
 }
 
@@ -79,12 +81,24 @@ export function queryStatement(entity: QueryEntity): string {
   return `select * from ${entity} orderby TxnDate desc maxresults 20`;
 }
 
+const statementUrl = (realm: string, statement: string): string => `${company(realm)}/query?query=${encodeURIComponent(statement)}&minorversion=${MINOR_VERSION}&format=json`;
+
 export function queryUrl(realm: string, entity: QueryEntity): string {
-  return `${company(realm)}/query?query=${encodeURIComponent(queryStatement(entity))}&minorversion=${MINOR_VERSION}&format=json`;
+  return statementUrl(realm, queryStatement(entity));
 }
 
 export function fetchQuery(entity: QueryEntity): Promise<Answer> {
   return get((realm) => queryUrl(realm, entity));
+}
+
+/** A general call's by-id read; the guard allows it in the general scope only. */
+export function fetchGeneral(path: GeneralEntity | "invoice", id: string): Promise<Answer> {
+  return get((realm) => byIdUrl(realm, path, id));
+}
+
+/** One page of a general call's query, its statement whole. */
+export function queryPage(statement: string): Promise<Answer> {
+  return get((realm) => statementUrl(realm, statement));
 }
 
 /** The answer's `intuit_tid` as 286 reads it (qbo-transport.ts): the name in any case, its form, and none that holds a token of the call's. Not
