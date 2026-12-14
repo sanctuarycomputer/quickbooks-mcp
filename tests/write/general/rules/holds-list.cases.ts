@@ -64,6 +64,12 @@ const CUSTOMER_CHANGES: [string, Rec][] = [
 ];
 const ofCustomer = (fields: Rec, over: Rec = {}, op?: string): GeneralWrite => update('Customer', stored('Customer', over), fields, { op });
 const CUSTOMER: Case[] = [
+  // FA3: every other customer is looked at, not the first alone.
+  ((): Case => {
+    const reads = (CompanyName: string): Partial<Reads> => ({ customers: [{ Id: '202', CompanyName: 'Beta' }, { Id: '203', CompanyName }] });
+    const write = create('Customer', { CompanyName: 'Acme' });
+    return twin('customer: created with the CompanyName of the second customer', customer('company-name'), [write, reads('ACME')], [write, reads('Gamma')]);
+  })(),
   ...CUSTOMER_CHANGES.flatMap(([key, fields]) => [
     twin(`customer: ${key} changed on one not made`, customer('not-made'), [ofCustomer(fields), notMade], [ofCustomer(fields)]),
     twin(`customer: ${key} changed on a made one an Invoice names`, customer('invoiced'), [ofCustomer(fields), named], [ofCustomer(fields)]),
@@ -148,6 +154,12 @@ const ITEM_CHANGES: [string, Rec][] = [
   ['SubItem', { SubItem: true }],
 ];
 const ITEM: Case[] = [
+  // FA3: every invoice is looked at, not the first alone.
+  ((): Case => {
+    const reads = (value: string): Partial<Reads> => ({ invoices: [...(sells('302').invoices ?? []), ...(sells(value).invoices ?? [])] });
+    const write = update('Item', stored('Item'), { Name: 'Design Two' });
+    return twin('item: renamed, named by the second invoice', item('invoiced'), [write, reads('301')], [write, reads('303')]);
+  })(),
   // T5-3: the name Services holds only an Item.
   { name: 'item: a Class created as Services passes: only an Item is held to the name', write: create('Class', { Name: 'Services' }) },
   ...ITEM_CHANGES.flatMap(([key, fields]) => [

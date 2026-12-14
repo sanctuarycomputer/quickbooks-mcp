@@ -23,6 +23,9 @@ const twin = (name: string, refused: Refusal, write: GeneralWrite, clean: Genera
 
 // A3.1: Accounts Receivable, and links to Stacks' invoices, payments and bills.
 const RECEIVABLE: Case[] = [
+  // FA2: an account the update gives is judged, over a stored one that is fine.
+  twin('money: an update giving a Purchase a line on Accounts Receivable', money('receivable'), update('Purchase', stored('Purchase'), { Line: [expense('32')] }), update('Purchase', stored('Purchase'), { Line: [expense('10')] })),
+  twin('money: an update giving a Purchase header Accounts Receivable', money('receivable'), update('Purchase', stored('Purchase'), { AccountRef: ref('32') }), update('Purchase', stored('Purchase'), { AccountRef: ref('20') })),
   // T5-2: a detail given as a list is looked into (plan P5).
   twin(
     'money: an Accounts Receivable account in a line detail given as a list',
@@ -49,6 +52,26 @@ const RECEIVABLE: Case[] = [
 
 const linkOn = (TxnType: string, TxnId: string): Rec => ({ LinkedTxn: [{ TxnId, TxnType }] });
 const LINKS: Case[] = [
+  // FA3: every link is judged, not the first alone.
+  twin(
+    'money: a Bill whose second link is to an Invoice',
+    money('linked'),
+    createWhole('Bill', { LinkedTxn: [{ TxnId: '902', TxnType: 'Bill' }, { TxnId: '5', TxnType: 'Invoice' }] }),
+    createWhole('Bill', { LinkedTxn: [{ TxnId: '902', TxnType: 'Bill' }, { TxnId: '901', TxnType: 'Bill' }] }),
+  ),
+  twin(
+    'money: a given Bill Payment whose second line links an Expense',
+    money('link-type'),
+    update('BillPayment', stored('BillPayment'), { Line: [pays(100, ['Bill', '902']), pays(0, ['Expense', '9'])] }),
+    update('BillPayment', stored('BillPayment'), { Line: [pays(100, ['Bill', '902']), pays(0, ['VendorCredit', '9'])] }),
+  ),
+  // FA4: a create's lines are held to the three types too.
+  twin(
+    'money: a created Bill Payment line linking an Expense',
+    money('link-type'),
+    createWhole('BillPayment', { Line: [pays(100, ['Bill', '902']), pays(0, ['Expense', '9'])] }),
+    createWhole('BillPayment', { Line: [pays(100, ['Bill', '902']), pays(0, ['VendorCredit', '9'])] }),
+  ),
   // T5-3, T5-4: only a money record's links are held, and only the lines a Bill Payment's call gives are held to the three types.
   { name: 'money: a Vendor carrying a LinkedTxn to an Invoice passes: a list record is no money record', write: createWhole('Vendor', linkOn('Invoice', '5')) },
   { name: 'money: a Deposit line the call gives linking a SalesReceipt passes', write: createWhole('Deposit', { Line: [{ ...deposited('77'), ...linkOn('SalesReceipt', '5') }] }) },
@@ -153,6 +176,9 @@ const HEADERS: Case[] = [
 
 // A3.2, A4.2, plan P9.
 const BILLS: Case[] = [
+  // FA5: both prefixes are matched in the case the contract writes them in, as Stacks matches them.
+  { name: 'bill: a Bill created with DocNumber stacks_12 passes', write: createWhole('Bill', { DocNumber: 'stacks_12' }) },
+  { name: 'bill: a Bill created with PrivateNote "Garden3d invoice 7" passes', write: createWhole('Bill', { PrivateNote: 'Garden3d invoice 7' }) },
   // T5-4: Stacks_ and garden3d invoice must start the field.
   { name: 'bill: a Bill created with DocNumber A-Stacks_12 passes', write: createWhole('Bill', { DocNumber: 'A-Stacks_12' }) },
   { name: 'bill: a Bill created with PrivateNote "see garden3d invoice 7" passes', write: createWhole('Bill', { PrivateNote: 'see garden3d invoice 7' }) },
@@ -175,6 +201,38 @@ const forVendor = (id: string, make: (vendorId: string) => GeneralWrite, found: 
 const paying = (TotalAmt: unknown, ...Line: Rec[]) => (vendorId: string): GeneralWrite => createWhole('BillPayment', { VendorRef: ref(vendorId), TotalAmt, Line });
 
 const CREDITS: Case[] = [
+  // FA1, FB1, d-20261214-005929814-supervisor: the stored payment and its own vendor are judged too.
+  forVendor('55', (v) => update('BillPayment', stored('BillPayment', { VendorRef: ref(v), TotalAmt: 110 }), { TotalAmt: 100 }), 'overpaid', 'a stored over-payment whose total the update lowers to fit'),
+  twin(
+    'credits: a stored over-payment of vendor 55 given vendor 56',
+    credits('overpaid'),
+    update('BillPayment', stored('BillPayment', { VendorRef: ref('55'), TotalAmt: 110 }), { VendorRef: ref('56') }),
+    update('BillPayment', stored('BillPayment', { VendorRef: ref('55') }), { VendorRef: ref('56') }),
+  ),
+  // FA2: what an update gives is judged, for the vendor of the record it stands on.
+  twin(
+    'credits: an over-payment of vendor 56 given vendor 55',
+    credits('overpaid'),
+    update('BillPayment', stored('BillPayment', { VendorRef: ref('56'), TotalAmt: 110 }), { VendorRef: ref('55') }),
+    update('BillPayment', stored('BillPayment', { VendorRef: ref('56'), TotalAmt: 110 }), { VendorRef: ref('57') }),
+  ),
+  twin('credits: a stored VendorCredit of vendor 57 given vendor 55', credits('vendor-credit'), update('VendorCredit', stored('VendorCredit'), { VendorRef: ref('55') }), update('VendorCredit', stored('VendorCredit'), { VendorRef: ref('56') })),
+  forVendor('55', (v) => update('Purchase', stored('Purchase', { EntityRef: vendor(v) }), { Line: [expense('33')] }), 'payable', 'an update giving a Purchase a line on Accounts Payable'),
+  forVendor('55', (v) => update('Purchase', stored('Purchase', { EntityRef: vendor(v), Line: [expense('33')] }), { EntityRef: vendor('56') }), 'payable', 'a stored Purchase line on Accounts Payable, its payee changed to 56'),
+  // FA3: every account, line, bill and Stacks bill is judged, not the first alone.
+  forVendor(
+    '55',
+    (v) => createWhole('JournalEntry', { Line: [journal('33', { Entity: { Type: 'Vendor', EntityRef: ref('56') } }), journal('33', { PostingType: 'Credit', Entity: { Type: 'Vendor', EntityRef: ref(v) } })] }),
+    'payable',
+    'a second Journal Entry line on Accounts Payable',
+  ),
+  forVendor('55', paying(110, pays(100, ['Bill', '902']), pays(10, ['Bill', '901'], ['VendorCredit', '7'])), 'overpaid', 'a second line linking a Bill and a VendorCredit'),
+  forVendor('55', paying(120, pays(100, ['Bill', '902']), pays(20, ['Bill', '901'])), 'overpaid', 'a second bill given more than its balance'),
+  ((): Case => {
+    const reads = (Balance: number): Partial<Reads> => ({ stacksBills: new Map([['57', [{ Id: '903', Balance: 0 }, { Id: '904', Balance }]]]) });
+    const write = createWhole('VendorCredit');
+    return { name: 'credits: a VendorCredit for a vendor whose second Stacks bill is open', write, reads: reads(40), refused: credits('vendor-credit'), clean: { write, reads: reads(0) } };
+  })(),
   // T5-1: a line gives only the bill it links; what a stored line gave bill 902 is no room on bill 901.
   ((): Case => {
     const moved = (fields: Rec): GeneralWrite => update('BillPayment', stored('BillPayment', { VendorRef: ref('55') }), fields);
@@ -267,18 +325,19 @@ const CREDITS: Case[] = [
   })(),
   ((): Case => {
     const reads = { linkedBills: new Map([['902', { Id: '902', Balance: 0 }]]) };
-    const again = (Line: Rec[]): GeneralWrite => update('BillPayment', stored('BillPayment', { VendorRef: ref('55'), Line }), { Line: [pays(100, ['Bill', '902'])] });
+    const again = (Line: Rec[]): GeneralWrite => update('BillPayment', stored('BillPayment', { VendorRef: ref('56'), Line }), { VendorRef: ref('55'), Line: [pays(100, ['Bill', '902'])] });
     return twin('credits: a stored line whose Amount is no number gives its bill nothing back', credits('overpaid'), again([pays('x', ['Bill', '902'])]), again([pays(100, ['Bill', '902'])]), reads);
   })(),
   ((): Case => {
     const reads = { linkedBills: new Map([['902', { Id: '902', Balance: 0 }], ['901', { Id: '901', Balance: 0 }]]) };
-    const again = (Line: Rec[]): GeneralWrite => update('BillPayment', stored('BillPayment', { VendorRef: ref('55'), Line }), { Line: [pays(100, ['Bill', '902'])] });
+    const again = (Line: Rec[]): GeneralWrite => update('BillPayment', stored('BillPayment', { VendorRef: ref('56'), Line }), { VendorRef: ref('55'), Line: [pays(100, ['Bill', '902'])] });
     return twin('credits: a stored line linking two Bills gives neither its amount back', credits('overpaid'), again([pays(100, ['Bill', '902'], ['Bill', '901'])]), again([pays(100, ['Bill', '902'])]), reads);
   })(),
 ];
 
 // A3.7.
 const DEBTS: Case[] = [
+  twin('deposit: an update giving a Deposit a line on a bad-debt account', deposit('bad-debt'), update('Deposit', stored('Deposit'), { Line: [deposited('38')] }), update('Deposit', stored('Deposit'), { Line: [deposited('10')] })),
   twin('deposit: a Deposit line on a bad-debt account', deposit('bad-debt'), createWhole('Deposit', { Line: [deposited('38')] }), createWhole('Deposit')),
   { name: 'deposit: a Purchase line on a bad-debt account passes', write: createWhole('Purchase', { Line: [expense('38')] }) },
   { name: 'deposit: a Bill line on a bad-debt account passes', write: createWhole('Bill', { Line: [expense('38')] }) },
@@ -326,6 +385,13 @@ export const LOOKUPS: Lookup[] = [
   lookup('holdCredits', 'no stacksBills for a VendorCredit', createWhole('VendorCredit', { VendorRef: ref('55') }), 'stacksBills', { case: 'unread', read: 'stacksBills', ids: '55' }),
   lookup('holdCredits', 'vendor 55 not held', createWhole('VendorCredit', { VendorRef: ref('55') }), ['stacksBills', '55'], { case: 'unread', read: 'stacksBills', ids: '55' }),
   lookup('holdCredits', 'no stacksBills for an Accounts Payable line', createWhole('Purchase', { EntityRef: vendor('55'), Line: [expense('33')] }), 'stacksBills', { case: 'unread', read: 'stacksBills', ids: '55' }),
+  lookup(
+    'holdCredits',
+    "a stored over-payment's vendor 55 not held, the write giving 56",
+    update('BillPayment', stored('BillPayment', { VendorRef: ref('55'), TotalAmt: 110 }), { VendorRef: ref('56'), TotalAmt: 100 }),
+    ['stacksBills', '55'],
+    { case: 'unread', read: 'stacksBills', ids: '55' },
+  ),
   lookup('holdCredits', 'no stacksBills for an over-payment', paying(110, pays(100, ['Bill', '902']))('55'), 'stacksBills', { case: 'unread', read: 'stacksBills', ids: '55' }),
   lookup('holdCredits', 'a VendorCredit with no vendor', createWhole('VendorCredit', { VendorRef: undefined }), undefined, { case: 'reference' }),
   lookup('holdDeposit', 'no accounts', createWhole('Deposit'), 'accounts', { case: 'unread', read: 'accounts', ids: '10,77' }),

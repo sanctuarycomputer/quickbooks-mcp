@@ -162,8 +162,12 @@ export function holdCredits(write: GeneralWrite, reads: Reads): RuleAnswer {
   if (entity !== "BillPayment") return null;
   const bills = look(reads, "linkedBills", HELD, records(write).flatMap(linksOf).filter(isBillLink).map(({ ref }) => ref));
   if (bills !== null) return bills;
-  if (!overpays(write.after, write.fetched, reads.linkedBills)) return null;
-  return ifOpen(reads, write.after.VendorRef, "overpaid");
+  // The stored payment is judged too, for its own vendor: an update that lowers its total or renames its vendor doesn't let it through.
+  for (const payment of records(write)) {
+    const answer = overpays(payment, write.fetched, reads.linkedBills) ? ifOpen(reads, payment.VendorRef, "overpaid") : null;
+    if (answer !== null) return answer;
+  }
+  return null;
 }
 
 /** A Deposit on a bad-debt account is how Stacks writes an invoice off. */

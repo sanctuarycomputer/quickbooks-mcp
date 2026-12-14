@@ -13,6 +13,8 @@ const rename = { Name: 'Studio Two' };
 const off = { Active: false };
 
 const ENTITY: Case[] = [
+  // FA4: an inactivate gives Active false and nothing else.
+  { name: 'entity: an inactivate that gives Active true', write: update('Class', klass, { Active: true }, { op: 'inactivate' }), refused: entity('inactivate-fields'), clean: { write: update('Class', klass, off, { op: 'inactivate' }) } },
   ...['Invoice', 'Payment'].map((name): Case => ({ name: `entity: ${name} is outside the twelve`, write: create(name, {}), refused: entity('entity'), clean: { write: create('Class', {}) } })),
   { name: 'entity: an op outside the five', write: update('Class', klass, rename, { op: 'delete' }), refused: entity('op'), clean: { write: update('Class', klass, rename) } },
   {
@@ -82,6 +84,14 @@ const moved = (from: string, to: string) => update('Purchase', stored('Purchase'
 const note = (name: string) => update(name, stored(name), { Description: 'x' });
 const undated = stored('JournalEntry', { TxnDate: undefined });
 const CLOSED: Case[] = [
+  // FA4: a stored record with no date can't be shown to be open.
+  {
+    name: 'closed: a stored record with no date, the write giving an open one',
+    write: update('Purchase', stored('Purchase', { TxnDate: undefined }), { TxnDate: '2026-12-02' }),
+    reads: november,
+    refused: closed('before-send'),
+    clean: { write: moved('2026-12-01', '2026-12-02'), reads: november },
+  },
   { name: 'closed: dated on the close date; the day after passes', write: on('2026-11-30'), reads: november, refused: closed('before-send'), clean: { write: on('2026-12-01'), reads: november } },
   { name: 'closed: a stored date that is closed, the new one open', write: moved('2026-11-30', '2026-12-02'), reads: november, refused: closed('before-send'), clean: { write: moved('2026-12-01', '2026-12-02'), reads: november } },
   { name: 'closed: a new date that is closed, the stored one open', write: moved('2026-12-01', '2026-11-30'), reads: november, refused: closed('before-send'), clean: { write: moved('2026-12-01', '2026-12-02'), reads: november } },
