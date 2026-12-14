@@ -196,7 +196,7 @@ const LINES: [string, (intent: Json) => Json][] = [
   ],
   ['an after that is a list', line({ before: { EntityRef: { value: '5100', type: 'Vendor' } }, after: [] })],
   ['a before outside its fields', line({ before: { TxnDate: '2026-12-01' } })],
-  ['an after outside its fields', line({ after: { TxnDate: '2026-12-01' } })],
+  ['an after outside its fields', line({ after: { EntityRef: { value: '5101', type: 'Vendor' }, TxnDate: '2026-12-01' } })],
   ['an undo_of on an update', line({ undo_of: KEY })],
   ['a restore with no undo_of', line({ op: 'restore' })],
   ['an undo_of that is a categorize key', line({ op: 'restore', undo_of: 'quickbooks-write:garden3d:purchase:6101:5:1' })],
