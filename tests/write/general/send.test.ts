@@ -3,6 +3,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { createHash } from 'crypto';
 import { existsSync, readFileSync, rmSync } from 'fs';
+import { basename } from 'path';
 import { postGeneral } from '../../../src/write/client.js';
 import { updateBody } from '../../../src/write/general/compare/form.js';
 import { runGeneral } from '../../../src/write/general/path.js';
@@ -35,7 +36,7 @@ const STUCK = "The switch file couldn't be deleted; delete it by hand.";
 const stuck = (...names: string[]) => {
   const { fs } = createKit();
   const unlink = (async (path: string) => {
-    if (names.some((name) => path.endsWith(`/${name}`))) throw Object.assign(new Error('no'), { code: 'EPERM' });
+    if (names.includes(basename(path))) throw Object.assign(new Error('no'), { code: 'EPERM' });
     return fs.unlink(path);
   }) as typeof fs.unlink;
   return { fs: { stat: fs.stat, unlink } };
@@ -311,7 +312,7 @@ describe('both switches off (A2.3)', () => {
   it.each(['write-enabled', 'general-write-enabled'])('%s that will not go: not off, and the result tells a person', async (name) => {
     const { g, call } = sending('purchase-update');
     g.stores(DIFF);
-    await g.start(stuck(`/${name}`.slice(1)));
+    await g.start(stuck(name));
     const result = await call();
     expect(lineOf(result)).toMatchObject({ result: 'sent-diff', writes_off: false });
     expect(result.content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${STUCK}` }]);

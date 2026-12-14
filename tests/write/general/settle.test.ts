@@ -2,7 +2,7 @@
 // contracts/quickbooks.md in Stacksbot): each row by itself, then through the door, the guard and the switch files. A settle sends nothing.
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { existsSync, writeFileSync } from 'fs';
-import { join } from 'path';
+import { basename, join } from 'path';
 import { currentCall } from '../../../src/clients/call-context.js';
 import { canonicalJson, sha256Hex } from '../../../src/write/canonical.js';
 import type { GeneralAttempt, GeneralIntentLine } from '../../../src/write/general-receipt.js';
@@ -241,7 +241,7 @@ describe('settlePending', () => {
   it('a switch file that will not go leaves its sentence, and writes off until restart', async () => {
     const { fs } = createKit();
     const unlink = (async (path: string) => {
-      if (path.endsWith('/write-enabled')) throw Object.assign(new Error('no'), { code: 'EPERM' });
+      if (basename(path) === 'write-enabled') throw Object.assign(new Error('no'), { code: 'EPERM' });
       return fs.unlink(path);
     }) as typeof fs.unlink;
     const { w, run, files } = await settling([attempt()], { outcome: [OK] }, { fs: { stat: fs.stat, unlink } });
@@ -265,7 +265,7 @@ describe('turnOffBoth (SP24)', () => {
     if (present[1]) writeFileSync(generalWriteSwitch, '');
     const { fs } = createKit();
     const unlink = (async (path: string) => {
-      if (stuck.some((name) => path.endsWith(`/${name}`))) throw Object.assign(new Error('no'), { code: 'EPERM' });
+      if (stuck.includes(basename(path))) throw Object.assign(new Error('no'), { code: 'EPERM' });
       return fs.unlink(path);
     }) as typeof fs.unlink;
     const kit = createKit({ fs: { stat: fs.stat, unlink } });
