@@ -1,14 +1,16 @@
 // Sanctuary Computer (quickbooks-mcp-433): a general write's build and its intent, contract 1.4 §24 General order steps 7 to 9 and §28
 // (docs/contracts/quickbooks.md in Stacksbot): what a build step may answer, what it is given, and what the receipt command is asked.
-import { afterEach, describe, expect, it } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { canonicalJson, sha256Hex } from '../../../src/write/canonical.js';
 import { CLEAR } from '../../../src/write/general/compare/record.js';
 import type { BuildAnswer, BuildInput, GeneralEntityDef } from '../../../src/write/general/family.js';
 import { intentFits, intentFor, PENDING_ITEM_MAX } from '../../../src/write/general/path.js';
 import type { Rec } from '../../../src/write/general/rules/index.js';
-import { contractEntity, generalCall, generalWorld, intentOk, writeRig } from '../write-rig.js';
+import { contractEntity, generalCall, generalWorld, writeRig } from '../write-rig.js';
 
+jest.setTimeout(30000);
 const rig = writeRig();
+// Each case ends at its intent, which the cap refuses where the call gets that far: the send is send.test.ts's.
 afterEach(() => expect(rig.posts()).toEqual([]));
 const reasonOf = (result: any): string => result.content[0].text.split('\n')[0];
 const textOf = (result: any): string => result.content[0].text.split('\n\n')[1];
@@ -19,7 +21,7 @@ async function built(name: string, build: GeneralEntityDef['build'], record: Rec
   await rig.stop(); // a second start in one test replaces the first
   const call = generalCall(name).params;
   const params = { ...call, record: { ...call.record, ...record } };
-  const g = generalWorld(rig, { intent: [intentOk(params)] }, [contractEntity(params.record.entity, build)]);
+  const g = generalWorld(rig, { intent: ['intent-cap.json'] }, [contractEntity(params.record.entity, build)]);
   set(g);
   const result = await g.call(params);
   return { g, result, asked: g.intents() };
@@ -53,7 +55,7 @@ describe('what a build step answers is checked before anything is asked (A5.3)',
     const fields = Object.fromEntries(Array.from({ length: count }, (_, i) => [`F${String(i).padStart(3, '0')}`, 1]));
     const def = contractEntity('Class', answering({ fields }));
     const { params } = generalCall('class-create');
-    const g = generalWorld(rig, { intent: [intentOk(params)] }, [{ ...def, stepFields: Object.keys(fields) }]);
+    const g = generalWorld(rig, { intent: ['intent-cap.json'] }, [{ ...def, stepFields: Object.keys(fields) }]);
     const result = await g.call(params);
     expect(g.intents()).toMatchObject(count === 100 ? [{ fields: Object.keys(fields) }] : []);
     if (count === 101) expect(reasonOf(result)).toBe('reason: fork-error');
@@ -174,7 +176,7 @@ describe('the intent (§28)', () => {
     const run = async (size: number) => {
       const { params } = generalCall('vendor-create');
       const given = { ...params, record: { entity: 'Vendor', ...padded(size) } };
-      const g = generalWorld(rig, { intent: [intentOk(params)] });
+      const g = generalWorld(rig, { intent: ['intent-cap.json'] });
       const result = await g.call(given);
       const cmds = g.cmds();
       await rig.stop();

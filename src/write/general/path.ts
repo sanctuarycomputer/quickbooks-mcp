@@ -1,5 +1,5 @@
 // Sanctuary Computer (quickbooks-mcp-433): the checked general write's path, contract 1.4 §24 General order (docs/contracts/quickbooks.md in
-// Stacksbot): its steps in order, the first that refuses answering. Nothing is sent before the receipt command has taken the intent.
+// Stacksbot): its steps in order, the first that refuses answering, and the send send.ts's. Nothing is sent before the receipt command has taken the intent.
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { runInCall } from "../../clients/call-context.js";
 import type { WriteConfig } from "../../clients/config.js";
@@ -21,6 +21,7 @@ import { declaredFields, pathOf, type BuildAnswer, type GeneralEntityDef } from 
 import { canonicalId, gatherReads, readById, readLinked, readPrefs } from "./reads.js";
 import { afterWrite, firstRefusal, type Rec } from "./rules/index.js";
 import { own } from "./rules/record.js";
+import { sendGeneral } from "./send.js";
 import { settlePending, turnOffBoth } from "./settle.js";
 import { generalError } from "./texts.js";
 import type { QboWriteParams } from "./tool.js";
@@ -95,7 +96,7 @@ export function intentFits(company: string, intent: GeneralIntent, key: string):
 
 type Call = { company: string; params: QboWriteParams; def: GeneralEntityDef; door: ReceiptDoor };
 
-/** Steps 4 to 9, in the call. */
+/** Steps 4 to 10, in the call. */
 async function steps({ company, params, def, door }: Call, deps: PathDeps): Promise<CallToolResult> {
   const { op, reason, sync_token: given } = params;
   const { cfg } = deps.runtime;
@@ -142,10 +143,12 @@ async function steps({ company, params, def, door }: Call, deps: PathDeps): Prom
   const broken = checkBuilt(def, op, { ...step, fields: present });
   if (broken !== null) return refused(broken);
   let changes: Changes = present;
+  let body = present;
   if (fetched !== null) {
     const built = (deps.form ?? updateBody)({ fetched, changes: present, form: def.updateForm });
     if (!built.ok) return generalError("write:noop", "", {});
     changes = built.changes;
+    body = built.body;
     // Step 8.
     if (!selfCheck({ body: built.body, fetched, changes, form: def.updateForm }).same) return generalError("write:diff", "", {});
   }
@@ -161,8 +164,7 @@ async function steps({ company, params, def, door }: Call, deps: PathDeps): Prom
     // `write:busy` is an undo's alone, so here it is an answer off its row.
     return generalError(asked.reason === "write:busy" ? "write:receipt-failed" : asked.reason, "", {});
   }
-  // Step 10 is not built yet (Task 6).
-  return generalError("fork-error", "", { receipt: asked.key });
+  return sendGeneral({ runtime: deps.runtime, tools: deps.tools, company, entity: def, op, fetched, changes, body, key: asked.key, clearing: false });
 }
 
 /** One `qbo_write` call, its params checked already (step 2, the SDK's). */

@@ -1,14 +1,15 @@
 // Sanctuary Computer (quickbooks-mcp-293): write mode's own QuickBooks requests (spec A2.1, A2.16), through the guarded axios instance, so
 // 291's guard decides each one and 286's interceptors give a GET its one 401 and one 429 resend. Nothing is cached. The update is sent
 // once, whatever comes of it: those interceptors resend no POST.
-// Changed by Sanctuary Computer (quickbooks-mcp-433): the general path's reads, by id and a query's page (contract 1.4 §24, §25).
+// Changed by Sanctuary Computer (quickbooks-mcp-433): the general path's reads, by id and a query's page (contract 1.4 §24, §25), and its
+// one send, which shares the update's own.
 import { currentCall, type CallStore } from "../clients/call-context.js";
 import { QBO_HOST } from "../clients/guard-decide.js";
 import { QBO_LIMIT_MS } from "../clients/qbo-transport.js";
 import { guardedAxios } from "../http-guard.js";
 import type { GeneralEntity } from "./general/guard.js";
 // pre-send.ts imports this module too, which holds only while neither uses the other as it loads.
-import { isChecked, type CheckedRequest } from "./pre-send.js";
+import { isChecked, type CheckedGeneral, type CheckedRequest } from "./pre-send.js";
 
 /** The one minor version, on every fetch and the update. */
 export const MINOR_VERSION = "75";
@@ -118,10 +119,24 @@ function intuitTid(headers: unknown, held: readonly string[]): { intuit_tid?: st
 export async function sendUpdate(checked: CheckedRequest): Promise<UpdateAnswer> {
   if (!isChecked(checked)) throw new Error("write client: not a checked request");
   if (checked.mode === "dry") throw new Error("write client: a dry request");
+  return post(checked, (realm) => updateUrl(realm, checked.entity));
+}
+
+/** A general create or update, the same. */
+export async function postGeneral(checked: CheckedGeneral): Promise<UpdateAnswer> {
+  if (!isChecked(checked)) throw new Error("write client: not a checked request");
+  const { entity, form, requestid } = checked;
+  const update = form === "create" ? "" : "operation=update&";
+  // An Item's update would else restate the transactions that name it.
+  const include = entity === "item" && form !== "create" ? "&include=donotupdateaccountontxns" : "";
+  return post(checked, (realm) => `${company(realm)}/${entity}?${update}minorversion=${MINOR_VERSION}&requestid=${requestid}${include}`);
+}
+
+async function post(checked: CheckedRequest | CheckedGeneral, urlFor: (realm: string) => string): Promise<UpdateAnswer> {
   const call = callWithToken();
   if (call.company !== checked.company) throw new Error("write client: another company's call");
   try {
-    const { status, data, headers } = await guardedAxios().post(updateUrl(call.realm, checked.entity), checked.bodyText, {
+    const { status, data, headers } = await guardedAxios().post(urlFor(call.realm), checked.bodyText, {
       headers: { Authorization: `Bearer ${call.token}`, "Content-Type": "application/json", Accept: "application/json" },
       timeout: QBO_LIMIT_MS,
       transformRequest: [(text: unknown) => text],

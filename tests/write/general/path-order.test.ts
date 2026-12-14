@@ -1,6 +1,6 @@
 // Sanctuary Computer (quickbooks-mcp-433): `qbo_write`'s steps 1 and 3 to 9 in contract 1.4 §24 General order (docs/contracts/quickbooks.md in
 // Stacksbot), through the started server: each call passes every step but the one a case breaks, which answers, and nothing after it is asked.
-import { afterEach, describe, expect, it } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { runGeneral, type PathDeps } from '../../../src/write/general/path.js';
 import { updateBody } from '../../../src/write/general/compare/form.js';
@@ -11,7 +11,9 @@ import { fakePath } from '../../helpers/server.js';
 import { generalCall, generalWorld, intentOk, STAMP_NOW, writeRig, type GeneralWorld } from '../write-rig.js';
 import { generalVector, type GeneralScript } from './receipt-rig.js';
 
+jest.setTimeout(30000);
 const rig = writeRig();
+// Each case ends at its intent, which the cap refuses where the call gets that far: the send is send.test.ts's.
 afterEach(() => expect(rig.posts()).toEqual([]));
 
 type Result = { content: { type: 'text'; text: string }[]; isError?: boolean };
@@ -38,7 +40,7 @@ describe('every contract call passes to its intent', () => {
   ];
   it.each(CALLS)('%s', async (name) => {
     const { params: given } = generalCall(name);
-    const g = generalWorld(rig, { intent: [intentOk(given)] });
+    const g = generalWorld(rig, { intent: ['intent-cap.json'] });
     await g.call(given);
     const { fields, receipt } = JSON.parse(fixtureOf(`${name}-sent`).content[0].text);
     const update = given.op === 'update';

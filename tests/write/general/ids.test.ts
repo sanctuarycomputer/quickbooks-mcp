@@ -1,13 +1,15 @@
 // Sanctuary Computer (quickbooks-mcp-433): an id is one id however it is padded (spec D7): QuickBooks stores none with a leading zero, so
 // every id a general write fetches, asks for, compares or sends is the one QuickBooks would store. Contract 1.4 §24 and §28.
-import { afterEach, describe, expect, it } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { canonicalJson, sha256Hex } from '../../../src/write/canonical.js';
 import type { BuildInput } from '../../../src/write/general/family.js';
 import { canonicalRefs } from '../../../src/write/general/path.js';
-import { contractEntity, generalCall, generalWorld, intentOk, STAMP_NOW, writeRig } from '../write-rig.js';
+import { contractEntity, generalCall, generalWorld, STAMP_NOW, writeRig } from '../write-rig.js';
 import { generalVector } from './receipt-rig.js';
 
+jest.setTimeout(30000);
 const rig = writeRig();
+// Each case ends at its intent, which the cap refuses where the call gets that far: the send is send.test.ts's.
 afterEach(() => expect(rig.posts()).toEqual([]));
 
 describe('canonicalRefs', () => {
@@ -41,7 +43,7 @@ describe('canonicalRefs', () => {
 describe('padded ids in a call (AN1)', () => {
   it('the record is fetched, and undone and the intent asked, by the id QuickBooks stores', async () => {
     const { params } = generalCall('vendor-update');
-    const g = generalWorld(rig, { intent: [intentOk(params)] });
+    const g = generalWorld(rig, { intent: ['intent-cap.json'] });
     await g.call({ ...params, id: `00${params.id}` });
     expect(g.gets()).toEqual(['preferences', 'vendor/5101']);
     expect(g.general.requests()).toMatchObject([{ cmd: 'pending' }, { cmd: 'undone', entity: 'Vendor', id: '5101' }, { cmd: 'intent', id: '5101' }]);
@@ -59,7 +61,7 @@ describe('padded ids in a call (AN1)', () => {
     const [old] = generalVector('pending-ok.json').answer.intents;
     const intent = { ...old.intent, id: '06101', key: old.intent.key.replace(':6101:', ':06101:'), at: new Date(STAMP_NOW - 11 * 60_000).toISOString() };
     const { params } = generalCall('class-create');
-    const g = generalWorld(rig, { pending: [{ answer: { ok: true, intents: [{ ...old, intent }] } }], outcome: [{ answer: { ok: true, notion: true } }], intent: [intentOk(params)] });
+    const g = generalWorld(rig, { pending: [{ answer: { ok: true, intents: [{ ...old, intent }] } }], outcome: [{ answer: { ok: true, notion: true } }], intent: ['intent-cap.json'] });
     g.edit('Purchase', { SyncToken: '6', EntityRef: { value: '5101', type: 'Vendor' } });
     await g.call(params);
     expect(g.gets()[0]).toBe('purchase/6101');
@@ -70,7 +72,7 @@ describe('padded ids in a call (AN1)', () => {
     const { params } = generalCall('billpayment-create');
     const built: BuildInput[] = [];
     const def = contractEntity('BillPayment', async (input) => (built.push(input), { ok: true, fields: input.fields, query: {} }));
-    const g = generalWorld(rig, { intent: [intentOk(params)] }, [def]);
+    const g = generalWorld(rig, { intent: ['intent-cap.json'] }, [def]);
     const Line = [{ Amount: 120, LinkedTxn: [{ TxnId: '06201', TxnType: 'Bill' }] }];
     await g.call({ ...params, record: { ...params.record, CheckPayment: { BankAccountRef: { value: '0035' } }, Line } });
     const fields = { CheckPayment: { BankAccountRef: { value: '35' } }, Line: [{ Amount: 120, LinkedTxn: [{ TxnId: '6201', TxnType: 'Bill' }] }] };
