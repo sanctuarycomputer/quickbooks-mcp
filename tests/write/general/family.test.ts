@@ -30,6 +30,8 @@ describe('checkFamilies', () => {
     ['an entity outside the twelve', { ...good, list: { names: ['Invoice'], entities: [{ ...vendor, entity: 'Invoice' }] } }, 'allowlist: unlisted entity Invoice'],
     ['a money entity in the list family', { ...good, list: { names: ['Purchase'], entities: [purchase] }, money: { names: [], entities: [] } }, 'allowlist: Purchase in the list family'],
     ['a list entity in the money family', { ...good, list: { names: [], entities: [] }, money: { names: ['Vendor'], entities: [vendor] } }, 'allowlist: Vendor in the money family'],
+    ['a money entity that says it is a list one', { ...good, list: { names: ['Purchase'], entities: [{ ...purchase, family: 'list' as const }] }, money: { names: [], entities: [] } }, 'allowlist: Purchase in the list family'],
+    ['a list entity that says it is a money one', { ...good, list: { names: [], entities: [] }, money: { names: ['Vendor'], entities: [{ ...vendor, family: 'money' as const }] } }, 'allowlist: Vendor in the money family'],
     ['an entity that says the other family', { ...good, list: { names: ['Vendor'], entities: [{ ...vendor, family: 'money' as const }] } }, 'allowlist: Vendor in the list family'],
   ])('refuses %s', (_name, families, message) => {
     expect(() => checkFamilies(families)).toThrow(new Error(message));
@@ -86,7 +88,7 @@ describe('lineKeysOf', () => {
       Line: z
         .array(
           z.union([
-            z.strictObject({ Amount: z.number(), Detail: z.strictObject({ AccountRef: ref }), LinkedTxn: z.array(linked).optional() }),
+            z.strictObject({ Amount: z.number(), Detail: z.strictObject({ AccountRef: ref }), LinkedTxn: z.array(linked).nullable().optional() }),
             z.strictObject({ Amount: z.number(), Detail: z.strictObject({ ItemRef: ref, AccountRef: ref }).optional(), Note: z.string().nullable().optional() }),
           ]),
         )

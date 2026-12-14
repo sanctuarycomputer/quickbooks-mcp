@@ -102,6 +102,20 @@ describe('generalError', () => {
     expect(free('write:stacks-synced', 'constructor', {})).toBe(base);
   });
 
+  it.each<[string, string[]]>([
+    ['write:closed', ['unreadable']],
+    ['write:inactive', ['create', 'not-made']],
+    [
+      'write:stacks-synced',
+      // Every case 442's holds answer but `unread`, which the path never lets stand.
+      ['reference', 'missing', 'not-made', 'invoiced', 'token', 'company-name', 'services', 'number', 'numbered', 'routed', 'vendor-billed', 'linked', 'link-type', 'linked-bill', 'doc-number', 'private-note', 'receivable', 'bad-debt', 'vendor-credit', 'payable', 'payable-unnamed', 'overpaid'],
+    ],
+  ])('%s says each of its cases in its own words', (reason, kases) => {
+    const all = ['', ...kases].map((kase) => free(reason, kase, {}));
+    expect(new Set(all).size).toBe(all.length);
+    for (const text of all) expect(text).toMatch(/nothing was sent\.$/);
+  });
+
   it('a reason with no text, or a text whose slot is not given, throws', () => {
     expect(() => generalError('write:nonesuch', '', {})).toThrow(new TypeError('texts: no text for write:nonesuch'));
     expect(() => generalError('toString', '', {})).toThrow(new TypeError('texts: no text for toString'));

@@ -279,7 +279,7 @@ function typeOf(form: string): z.ZodType {
 export function contractEntity(name: string, build: GeneralEntityDef['build'] = async ({ fields }) => ({ ok: true, fields, query: {} })): GeneralEntityDef {
   const row = CONTRACT.entities.find(({ entity }) => entity === name);
   if (row === undefined) throw new Error(`entities.json has no ${name}`);
-  const fields = Object.entries({ ...row.create, ...row.update }).map(([key, type]) => [key, typeOf(type.replace(/\?$/, '?'))]);
+  const fields = Object.entries({ ...row.create, ...row.update }).map(([key, type]) => [key, typeOf(type.replace(/\??$/, '?'))]);
   return {
     entity: name,
     family: row.family,
