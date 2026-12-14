@@ -236,9 +236,11 @@ describe('A3.3: the call store is the only holder and reader of company identity
       'src/write/general/guard.ts: deps.company', // decideGeneral's company callback (the call's), never a kept company (432)
       'src/write/general/guard.ts: deps.company', // decideGeneralDry's, the same
       'src/write/general/texts.ts: item.company', // the change line's company, the call's as the path hands it on (433)
+      'src/write/general/tool.ts: args.company', // runGeneral's company, from the SDK-checked enum (433)
       'src/write/guard-rules.ts: deps.company', // decideWrite's company callback (the call's), never a kept company
       'src/write/guard-rules.ts: deps.company', // decideDry's, the same
-      'src/write/mode.ts: currentCall()?.company', // decideWrite's company callback: the call's, read when asked
+      'src/write/mode.ts: new AsyncLocalStorage<true>', // which rules a call's requests get, no company in it (433)
+      'src/write/mode.ts: currentCall()?.company', // decideWrite's and decideGeneral's company callback: the call's, read when asked
       'src/write/mode.ts: currentCall()', // the same
       'src/write/pre-send.ts: currentCall()', // the pre-send check's call, whose failure it reads
       'src/write/pre-send.ts: call.company', // compared with the input's company, which must be the call's

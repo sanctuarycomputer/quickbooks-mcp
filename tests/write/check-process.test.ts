@@ -11,7 +11,7 @@ import { join } from 'path';
 import { pathToFileURL } from 'url';
 import { assertFreshBuild } from '../e2e/helpers.js';
 import { companyInfos, fakePath, REALMS } from '../helpers/server.js';
-import { WRITE_TOOLS } from '../../src/allowlist.js';
+import { writeMode } from '../../src/write/mode.js';
 import { qboOf, runInProcess, type Books } from './check-process.js';
 import { byId, fixture } from './derive.js';
 import { ledgerFake } from './receipt-ledger.js';
@@ -65,7 +65,7 @@ describe('the spawned write server (D9)', () => {
       args: json('tool-calls/qbo_categorize_purchase.json'),
       list: true,
     });
-    expect(r.tools?.sort()).toEqual([...WRITE_TOOLS].sort());
+    expect(r.tools?.sort()).toEqual([...writeMode().listed].sort());
     const { isError, content } = json('tool-results/qbo_categorize_purchase/sent.json');
     expect(r.result).toEqual(isError === undefined ? { content } : { content, isError });
     const realm = REALMS.garden3d;

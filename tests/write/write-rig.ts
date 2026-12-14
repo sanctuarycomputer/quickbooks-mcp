@@ -5,7 +5,7 @@
 // switch file, sweep stamp, fake receipt command and books in a temp directory the rig removes, pass or fail; and A3.4's token collector
 // runs after each test: no known token in any result, logged receipt request or stderr line, and no Stacks token in a logged env.
 // Changed by Sanctuary Computer (quickbooks-mcp-433): `contractEntity` and `testFamilies`, general entities built from contract 1.4's
-// entities.json for the tests alone, and a world's `onQuery`, which answers its queries.
+// entities.json for the tests alone, and a world's `onQuery`, which answers its queries. With `general`, a world's receipt command is the general fake (445), its requests collected too.
 import { afterAll, afterEach, beforeEach, expect, jest } from '@jest/globals';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -27,6 +27,7 @@ import type { GeneralEntityDef, GeneralFamilies, StrictObject } from '../../src/
 import type { WriteKit } from '../../src/write/kit.js';
 import { writeMode, type WriteMode } from '../../src/write/mode.js';
 import { byId, fixture, type Json } from './derive.js';
+import { generalFake, type GeneralLogged, type GeneralScript } from './general/receipt-rig.js';
 import { receiptFake, type FakeScript } from './receipt-fake.js';
 
 /** The four keys, in contract §3's order, each with a value of its own. */
@@ -81,6 +82,9 @@ export function writeRig() {
   const fakes: ReceiptFake[] = [];
   /** Each fake's log, kept as it is done, so the collector reads it whichever afterEach runs first. */
   const kept = new Map<ReceiptFake, ReturnType<ReceiptFake['log']>>();
+  /** The general fakes, and what they were asked by the last call's end: their own afterEach removes their logs before the collector. */
+  const generals: ReturnType<typeof generalFake>[] = [];
+  let asked: GeneralLogged[] = [];
   let stderr: ReturnType<typeof jest.spyOn> | undefined;
   const rig = {
     net,
@@ -113,17 +117,23 @@ export function writeRig() {
       fakes.push(fake);
       return fake;
     },
+    /** The general fake, the same. */
+    generalReceipt(...args: Parameters<typeof generalFake>): ReturnType<typeof generalFake> {
+      const fake = generalFake(...args);
+      generals.push(fake);
+      return fake;
+    },
     /**
-     * Starts the write server. `kit` goes to writeMode (a `mode` given is used as it is); `production` passes no deps at all, to writeMode
+     * Starts the write server. `kit` and `families` go to writeMode (a `mode` given is used as it is); `production` passes no deps at all, to writeMode
      * or to startWriteServer, as src/index.ts does (A3.5).
      */
-    async start(opts: { env?: Record<string, string | undefined>; tools?: readonly WriteTool[]; mode?: WriteMode; kit?: Partial<WriteKit>; production?: boolean } = {}): Promise<WriteServer> {
+    async start(opts: { env?: Record<string, string | undefined>; tools?: readonly WriteTool[]; mode?: WriteMode; kit?: Partial<WriteKit>; families?: GeneralFamilies; production?: boolean } = {}): Promise<WriteServer> {
       const env = opts.env ?? writeEnv();
-      const mode = opts.mode ?? (opts.production === true ? writeMode() : writeMode(opts.kit));
+      const mode = opts.mode ?? (opts.production === true ? writeMode() : writeMode(opts.kit, opts.families));
       rig.secure(env, mode);
       const server = new McpServer({ name: 'write-rig', version: '0.0.0' }, { capabilities: { tools: {} } });
       const tools = opts.tools ?? mode.tools;
-      const runtime = opts.production === true ? startWriteServer(env, server, tools) : startWriteServer(env, server, tools, { now: () => NOW });
+      const runtime = opts.production === true ? startWriteServer(env, server, tools, {}, mode.listed) : startWriteServer(env, server, tools, { now: () => NOW }, mode.listed);
       rig.onStop(() => runtime.close());
       const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
       await server.connect(serverSide);
@@ -133,6 +143,7 @@ export function writeRig() {
       client.callTool = (async (...args: Parameters<Client['callTool']>) => {
         const result = await callTool(...args);
         rig.results.push(result);
+        asked = generals.flatMap((fake) => fake.log());
         return result;
       }) as Client['callTool'];
       rig.onStop(async () => {
@@ -158,7 +169,7 @@ export function writeRig() {
     const logged = fakes.flatMap((fake) => [...(kept.get(fake) ?? []), ...fake.log()]);
     const texts: Array<[string, string]> = [
       ...rig.results.map((r): [string, string] => ['result', JSON.stringify(r)]),
-      ...logged.map((l): [string, string] => ['request', JSON.stringify(l.request)]),
+      ...[...logged, ...asked].map((l): [string, string] => ['request', JSON.stringify(l.request)]),
       ...(stderr?.mock.calls ?? []).map((c: unknown[]): [string, string] => ['stderr', String(c[0])]),
     ];
     const leaks = texts.flatMap(([where, text]) => all.filter((token) => text.includes(token)).map((token) => `${where} holds ${token}`));
@@ -173,6 +184,8 @@ export function writeRig() {
     rig.results = [];
     rig.tokens = [];
     fakes.length = 0;
+    generals.length = 0;
+    asked = [];
     kept.clear();
     net.calls.length = 0;
   });
@@ -197,11 +210,11 @@ export type Rig = ReturnType<typeof writeRig>;
 
 /**
  * One test's write world: a temp directory (removed by the rig after the test, pass or fail) holding the switch file and a copy of
- * sweep-stamp/clean.json; a fake receipt command with `script`; the books every GET is answered from (297's purchase 1001, bill 2001,
+ * sweep-stamp/clean.json; a fake receipt command with `script`, or the general one with `general`; the books every GET is answered from (297's purchase 1001, bill 2001,
  * preferences, accounts and classes, and each company's companyinfo); `post` answers the update. `start` starts the server on the
  * world's env with the wall clock at the stamps' 15:00:00.000Z.
  */
-export function world(rig: Rig, script: FakeScript = {}, opts: { switchOn?: boolean } = {}) {
+export function world(rig: Rig, script: FakeScript = {}, opts: { switchOn?: boolean; general?: GeneralScript } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'qbo-write-world-'));
   rig.onStop(() => rmSync(dir, { recursive: true, force: true }));
   const switchPath = join(dir, 'write-enabled');
@@ -209,6 +222,7 @@ export function world(rig: Rig, script: FakeScript = {}, opts: { switchOn?: bool
   if (opts.switchOn !== false) writeFileSync(switchPath, '');
   copyFileSync(fakePath('sweep-stamp/clean.json'), stampPath);
   const fake = rig.receipt(script);
+  const general = rig.generalReceipt(opts.general);
   const books: Record<string, Book> = { preferences: fixture('preferences/book-close-date.json'), 'purchase/1001': fixture('fetched/purchase-1001.json'), 'bill/2001': fixture('fetched/bill-2001.json') };
   for (const [id, body] of byId('accounts')) books[`account/${id}`] = body;
   for (const [id, body] of byId('classes')) books[`class/${id}`] = body;
@@ -218,15 +232,16 @@ export function world(rig: Rig, script: FakeScript = {}, opts: { switchOn?: bool
     switchPath,
     stampPath,
     fake,
+    general,
     books,
-    env: writeEnv({ QBO_WRITE_RECEIPT_CMD: fake.cmd, QBO_WRITE_SWITCH: switchPath, QBO_WRITE_LEDGER: join(dir, 'writes.jsonl'), QBO_WRITE_SWEEP_STAMP: stampPath, NOTION_API_KEY: NOTION_KEY }),
+    env: writeEnv({ QBO_WRITE_RECEIPT_CMD: (opts.general === undefined ? fake : general).cmd, QBO_WRITE_SWITCH: switchPath, QBO_WRITE_LEDGER: join(dir, 'writes.jsonl'), QBO_WRITE_SWEEP_STAMP: stampPath, NOTION_API_KEY: NOTION_KEY }),
     /** QuickBooks' answer to each POST; a 200 `{}` unless set. */
     post: ((): StubAnswer => ({ status: 200 })) as (call: StubCall, n: number) => StubAnswer | Promise<StubAnswer>,
     /** Run before a GET is answered from the books (a test's hook: delete the switch, move a clock). */
     onGet: ((): void => undefined) as (path: string, call: StubCall) => void,
     /** QuickBooks' answer to a query's statement; no rows unless set. */
     onQuery: ((): Book => ({ QueryResponse: {} })) as (statement: string) => Book,
-    start: (kit: Partial<WriteKit> = {}, more: { tools?: readonly WriteTool[]; mode?: WriteMode } = {}) => rig.start({ env: w.env, kit: { wall: () => STAMP_NOW, ...kit }, ...more }),
+    start: (kit: Partial<WriteKit> = {}, more: { tools?: readonly WriteTool[]; mode?: WriteMode; families?: GeneralFamilies } = {}) => rig.start({ env: w.env, kit: { wall: () => STAMP_NOW, ...kit }, ...more }),
   };
   let posts = 0;
   rig.answer = (call) => {

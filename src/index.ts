@@ -92,7 +92,7 @@ const main = async () => {
   }
   const server = QuickbooksMCPServer.GetServer();
   if (write === undefined) startReadServer(process.env, server, TOOLS);
-  else startWriteServer(process.env, server, write.tools);
+  else startWriteServer(process.env, server, write.tools, {}, write.listed);
   await server.connect(new StdioServerTransport());
 };
 

@@ -10,7 +10,7 @@ import { pathToFileURL } from 'url';
 import { assertFreshBuild, ROOT, startEnv } from '../e2e/helpers.js';
 import { fakePath } from '../helpers/server.js';
 import { READ_ALLOWLIST } from '../../src/tool-lists.js';
-import { WRITE_TOOLS } from '../../src/allowlist.js';
+import { writeMode } from '../../src/write/mode.js';
 import { WRITE_KEYS } from './write-rig.js';
 
 jest.setTimeout(60000);
@@ -70,12 +70,12 @@ const sent = (r: Run) => ['request', 'socket', 'child'].flatMap((kind) => record
 describe('the write server (A1.1, G3)', () => {
   it('loads write/mode.js, lists the five tools, and neither its start nor categorize and undo (at the sweep) send anything or start a process', async () => {
     const r = await run(RECORD, WRITE, [...HELLO, ...STUB_CALLS], (x) => [3, 4, 5].every((id) => answered(id)(x)));
-    expect(answer(r, 2).tools.map((t: any) => t.name).sort()).toEqual([...WRITE_TOOLS].sort());
+    expect(answer(r, 2).tools.map((t: any) => t.name).sort()).toEqual([...writeMode().listed].sort());
     // The two categorize tools (294 T7) and undo (T8) answer write:sweep (no stamp at the rig's path).
     const sweep = { isError: true, content: [{ type: 'text', text: "reason: write:sweep\n\nThe job guard hasn't run clean in the last 20 minutes; writes are held." }] };
     for (const id of [3, 4, 5]) expect(answer(r, id)).toEqual(sweep);
     expect(records(r, 'load')).toEqual(expect.arrayContaining(['index.js', 'write/mode.js', 'write/capability.js', 'write/guard-rules.js', 'write/write-check.js', 'write/kit.js', 'write/receipt-cmd.js']));
-    expect(records(r, 'tool').sort()).toEqual([...WRITE_TOOLS].sort());
+    expect(records(r, 'tool').sort()).toEqual([...writeMode().listed].sort());
     expect(sent(r)).toEqual([]);
     expect(r.stdout).not.toContain('network-reached');
   });
@@ -95,7 +95,7 @@ describe('the write server (A1.1, G3)', () => {
     const rules = lines(r.stderr).filter((l) => l.startsWith('rules of mode '));
     expect(rules).toHaveLength(2); // the by-id fetch's and the update's
     const tools = answer(r, 2).tools.map((t: any) => t.description);
-    expect(tools).toHaveLength(5);
+    expect(tools).toHaveLength(writeMode().listed.length);
     expect(new Set([...rules, ...tools.map((d: string) => `rules of ${d}`)])).toEqual(new Set([rules[0]]));
   });
 
