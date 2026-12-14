@@ -1,0 +1,7 @@
+{
+  "company": "garden3d",
+  "params": {
+    "receipt": "quickbooks-write:garden3d:g:transfer:new:0:1",
+    "reason": "Fixture write for contract 1.4"
+  }
+}

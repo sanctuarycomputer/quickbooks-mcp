@@ -1,0 +1,8 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"result\":\"sent\",\"receipt\":\"quickbooks-write:garden3d:g:vendor:5101:2:1\",\"company\":\"garden3d\",\"entity\":\"Vendor\",\"op\":\"update\",\"id\":\"5101\",\"sync_token\":\"3\",\"fields\":[\"CompanyName\"],\"undo_of\":null,\"settled_by\":null,\"diff\":null,\"note\":null,\"writes_off\":false,\"recorded\":\"notion\"}"
+    }
+  ]
+}

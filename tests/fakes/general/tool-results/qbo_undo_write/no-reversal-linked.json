@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:no-reversal\n\nStacksbot can't reverse this record: since it was made it has been linked to another transaction or paid in part. In QuickBooks, unlink or unapply it first, then enter the reversing record by hand."
+    }
+  ],
+  "isError": true
+}

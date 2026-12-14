@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:size\n\nA Purchase create with 101 lines; nothing was sent."
+    }
+  ],
+  "isError": true
+}

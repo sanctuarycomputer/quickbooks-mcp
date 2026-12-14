@@ -1,0 +1,8 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"result\":\"sent-diff\",\"receipt\":\"quickbooks-write:garden3d:g:purchase:6101:5:1\",\"company\":\"garden3d\",\"entity\":\"Purchase\",\"op\":\"update\",\"id\":\"6101\",\"sync_token\":\"6\",\"fields\":[\"EntityRef\"],\"undo_of\":null,\"settled_by\":null,\"diff\":[\"PrivateNote\"],\"note\":null,\"writes_off\":true,\"recorded\":\"notion\"}"
+    }
+  ]
+}

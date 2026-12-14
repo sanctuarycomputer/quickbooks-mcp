@@ -1,0 +1,12 @@
+{
+  "company": "garden3d",
+  "params": {
+    "op": "create",
+    "reason": "Fixture write for contract 1.4",
+    "record": {
+      "entity": "Customer",
+      "DisplayName": "Fixture Customer",
+      "CompanyName": "Fixture Customer Co"
+    }
+  }
+}

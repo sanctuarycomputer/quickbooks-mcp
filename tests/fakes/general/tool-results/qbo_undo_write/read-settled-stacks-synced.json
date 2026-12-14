@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:stacks-synced\n\nThe confirmed undo of a customer whose create was settled by a read: made by Stacksbot, confirmed, and an Invoice names it; nothing was sent."
+    }
+  ],
+  "isError": true
+}

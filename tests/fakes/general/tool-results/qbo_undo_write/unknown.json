@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:unknown\n\nThe attempt it names is still unknown after the settle-first; it will be settled by a later call."
+    }
+  ],
+  "isError": true
+}

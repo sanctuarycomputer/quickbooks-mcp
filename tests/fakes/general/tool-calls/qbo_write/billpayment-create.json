@@ -1,0 +1,32 @@
+{
+  "company": "garden3d",
+  "params": {
+    "op": "create",
+    "reason": "Fixture write for contract 1.4",
+    "record": {
+      "entity": "BillPayment",
+      "VendorRef": {
+        "value": "5101"
+      },
+      "PayType": "Check",
+      "TotalAmt": 120,
+      "CheckPayment": {
+        "BankAccountRef": {
+          "value": "35"
+        }
+      },
+      "TxnDate": "2026-12-10",
+      "Line": [
+        {
+          "Amount": 120,
+          "LinkedTxn": [
+            {
+              "TxnId": "6201",
+              "TxnType": "Bill"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

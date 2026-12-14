@@ -1,0 +1,125 @@
+{
+  "types": [
+    "Other Current Liability",
+    "Long Term Liability",
+    "Other Current Asset",
+    "Other Asset"
+  ],
+  "tokens": [
+    "loan",
+    "loans",
+    "intercompany"
+  ],
+  "pairs": [
+    [
+      "inter",
+      "company"
+    ],
+    [
+      "due",
+      "to"
+    ],
+    [
+      "due",
+      "from"
+    ]
+  ],
+  "cases": [
+    {
+      "AccountType": "Other Current Liability",
+      "Name": "Loan from Index Space",
+      "FullyQualifiedName": "Loan from Index Space",
+      "match": true
+    },
+    {
+      "AccountType": "Long Term Liability",
+      "Name": "SBA Loans",
+      "FullyQualifiedName": "SBA Loans",
+      "match": true
+    },
+    {
+      "AccountType": "Other Current Asset",
+      "Name": "Due From garden3d",
+      "FullyQualifiedName": "Due From garden3d",
+      "match": true
+    },
+    {
+      "AccountType": "Other Asset",
+      "Name": "Inter-Company Receivable",
+      "FullyQualifiedName": "Inter-Company Receivable",
+      "match": true
+    },
+    {
+      "AccountType": "Other Current Liability",
+      "Name": "Intercompany Payable",
+      "FullyQualifiedName": "Intercompany Payable",
+      "match": true
+    },
+    {
+      "AccountType": "Other Current Liability",
+      "Name": "Due To Sanctuary",
+      "FullyQualifiedName": "Due To Sanctuary",
+      "match": true
+    },
+    {
+      "AccountType": "Long Term Liability",
+      "Name": "Officer",
+      "FullyQualifiedName": "Shareholder Loans:Officer",
+      "match": true
+    },
+    {
+      "AccountType": "Other Current Liability",
+      "Name": "Sales Tax Payable",
+      "FullyQualifiedName": "Sales Tax Payable",
+      "match": false
+    },
+    {
+      "AccountType": "Expense",
+      "Name": "Loan Fees",
+      "FullyQualifiedName": "Loan Fees",
+      "match": false
+    },
+    {
+      "AccountType": "Other Current Asset",
+      "Name": "Prepaid Expenses",
+      "FullyQualifiedName": "Prepaid Expenses",
+      "match": false
+    },
+    {
+      "AccountType": "Other Current Liability",
+      "Name": "Due Diligence Reserve",
+      "FullyQualifiedName": "Due Diligence Reserve",
+      "match": false
+    },
+    {
+      "AccountType": "Other Current Liability",
+      "Name": "Loan.Payable",
+      "FullyQualifiedName": "Loan.Payable",
+      "match": false
+    },
+    {
+      "AccountType": "Other Current Liability",
+      "Name": "ＬＯＡＮ Payable",
+      "FullyQualifiedName": "ＬＯＡＮ Payable",
+      "match": true
+    },
+    {
+      "AccountType": "Other Current Asset",
+      "Name": "Ínter Company Receivable",
+      "FullyQualifiedName": "Ínter Company Receivable",
+      "match": true
+    },
+    {
+      "AccountType": "Other Current Liability",
+      "Name": "LOAN贷款",
+      "FullyQualifiedName": "LOAN贷款",
+      "match": false
+    },
+    {
+      "AccountType": "Other Current Liability",
+      "Name": "Due Diligence To Reserve",
+      "FullyQualifiedName": "Due Diligence To Reserve",
+      "match": false
+    }
+  ]
+}

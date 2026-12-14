@@ -1,0 +1,930 @@
+{
+  "company": "garden3d",
+  "params": {
+    "op": "create",
+    "reason": "Fixture write for contract 1.4",
+    "record": {
+      "entity": "Purchase",
+      "PaymentType": "CreditCard",
+      "AccountRef": {
+        "value": "36"
+      },
+      "TxnDate": "2026-12-10",
+      "EntityRef": {
+        "value": "5101",
+        "type": "Vendor"
+      },
+      "Line": [
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "AccountBasedExpenseLineDetail",
+          "Amount": 1,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

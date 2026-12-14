@@ -1,0 +1,13 @@
+{
+  "company": "garden3d",
+  "params": {
+    "op": "update",
+    "id": "6201",
+    "sync_token": "1",
+    "reason": "Fixture write for contract 1.4",
+    "record": {
+      "entity": "Bill",
+      "DueDate": "2027-01-09"
+    }
+  }
+}

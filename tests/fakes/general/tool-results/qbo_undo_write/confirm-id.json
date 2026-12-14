@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:confirm-id\n\nThe create was settled by a read and no matching confirm_id was given; nothing was sent."
+    }
+  ],
+  "isError": true
+}

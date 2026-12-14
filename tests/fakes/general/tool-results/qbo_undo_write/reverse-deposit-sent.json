@@ -1,0 +1,8 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"result\":\"sent\",\"receipt\":\"quickbooks-write:garden3d:g:journalentry:new:0:4\",\"company\":\"garden3d\",\"entity\":\"JournalEntry\",\"op\":\"reverse\",\"id\":\"6405\",\"sync_token\":\"0\",\"fields\":[\"Line\",\"PrivateNote\",\"TxnDate\"],\"undo_of\":\"quickbooks-write:garden3d:g:deposit:new:0:1\",\"settled_by\":null,\"diff\":null,\"note\":null,\"writes_off\":false,\"recorded\":\"notion\"}"
+    }
+  ]
+}

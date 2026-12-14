@@ -1,0 +1,12 @@
+[
+  {
+    "year": 2025,
+    "threshold": 600,
+    "source": "IRS, Instructions for Forms 1099-MISC and 1099-NEC (Rev. April 2025), Box 1: \"Enter nonemployee compensation (NEC) of $600 or more\""
+  },
+  {
+    "year": 2026,
+    "threshold": 2000,
+    "source": "IRS, Instructions for Forms 1099-MISC and 1099-NEC, What's New: \"For tax years beginning after 2025, the minimum threshold amount ... increased to $2,000\""
+  }
+]

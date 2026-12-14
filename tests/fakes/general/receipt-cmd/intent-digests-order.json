@@ -1,0 +1,41 @@
+{
+  "now": "2026-12-11T15:00:00.000Z",
+  "notion": "ok",
+  "lock": null,
+  "ledger_dir_writable": true,
+  "ledger": [],
+  "request": {
+    "cmd": "intent",
+    "company": "garden3d",
+    "family": "general",
+    "entity": "Vendor",
+    "op": "update",
+    "id": "5101",
+    "sync_token": "2",
+    "fields": [
+      "Active",
+      "CompanyName"
+    ],
+    "before": {
+      "Active": true,
+      "CompanyName": "Old"
+    },
+    "after": {
+      "Active": true,
+      "CompanyName": "Fixture Vendor Co"
+    },
+    "digests": {
+      "CompanyName": "e632770bb9a95d61ed6229791e5e692d368735e09350b2a065145b386f722a45",
+      "Active": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+    },
+    "reason": "Fixture write for contract 1.4",
+    "undo_of": null
+  },
+  "answer": {
+    "ok": false,
+    "reason": "bad-request",
+    "cause": "bad-request"
+  },
+  "appended": [],
+  "receipts": []
+}

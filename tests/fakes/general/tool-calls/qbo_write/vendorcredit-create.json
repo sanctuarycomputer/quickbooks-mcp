@@ -1,0 +1,24 @@
+{
+  "company": "garden3d",
+  "params": {
+    "op": "create",
+    "reason": "Fixture write for contract 1.4",
+    "record": {
+      "entity": "VendorCredit",
+      "VendorRef": {
+        "value": "5102"
+      },
+      "TxnDate": "2026-12-10",
+      "Line": [
+        {
+          "Amount": 20,
+          "AccountBasedExpenseLineDetail": {
+            "AccountRef": {
+              "value": "84"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

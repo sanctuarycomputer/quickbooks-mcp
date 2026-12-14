@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:already-undone\n\nAn undo of the customer's create stands; nothing was sent."
+    }
+  ],
+  "isError": true
+}

@@ -1,0 +1,15 @@
+{
+  "company": "garden3d",
+  "params": {
+    "op": "update",
+    "id": "5501",
+    "sync_token": "3",
+    "reason": "Fixture write for contract 1.4",
+    "record": {
+      "entity": "Item",
+      "ExpenseAccountRef": {
+        "value": "84"
+      }
+    }
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "now": "2026-12-11T15:00:00.000Z",
+  "notion": "ok",
+  "lock": null,
+  "ledger_dir_writable": true,
+  "ledger": [
+    {
+      "v": "1.4",
+      "kind": "intent",
+      "family": "general",
+      "key": "quickbooks-write:garden3d:g:customer:new:0:1",
+      "n": 1,
+      "at": "2026-12-11T14:40:00.000Z",
+      "company": "garden3d",
+      "entity": "Customer",
+      "op": "create",
+      "id": null,
+      "sync_token": null,
+      "fields": [
+        "CompanyName",
+        "DisplayName"
+      ],
+      "before": {},
+      "after": {
+        "CompanyName": "Fixture Customer Co",
+        "DisplayName": "Fixture Customer"
+      },
+      "digests": {
+        "CompanyName": "4041bbef8154e4d1eb199f2edfc1025a91b7e1fcab358e76b72451a435ee4cf0",
+        "DisplayName": "7df3112f080126bae44917e0bf0b785bf46afac02b143178521af07344760a5b"
+      },
+      "reason": "Fixture write for contract 1.4",
+      "undo_of": null
+    },
+    {
+      "v": "1.4",
+      "kind": "notion",
+      "family": "general",
+      "key": "quickbooks-write:garden3d:g:customer:new:0:1",
+      "m": 0,
+      "at": "2026-12-11T14:40:00.000Z"
+    }
+  ],
+  "request": {
+    "cmd": "outcome",
+    "company": "garden3d",
+    "family": "general",
+    "key": "quickbooks-write:garden3d:g:customer:new:0:1",
+    "result": "sent",
+    "id_after": "5202",
+    "sync_token_after": "0",
+    "settled_by": "read",
+    "diff": null,
+    "error": null,
+    "note": null
+  },
+  "answer": {
+    "ok": true,
+    "notion": true
+  },
+  "appended": [
+    {
+      "v": "1.4",
+      "kind": "outcome",
+      "family": "general",
+      "key": "quickbooks-write:garden3d:g:customer:new:0:1",
+      "m": 1,
+      "at": "2026-12-11T15:00:00.000Z",
+      "result": "sent",
+      "id_after": "5202",
+      "sync_token_after": "0",
+      "settled_by": "read",
+      "diff": null,
+      "error": null,
+      "note": null
+    },
+    {
+      "v": "1.4",
+      "kind": "notion",
+      "family": "general",
+      "key": "quickbooks-write:garden3d:g:customer:new:0:1",
+      "m": 1,
+      "at": "2026-12-11T15:00:00.000Z"
+    }
+  ],
+  "receipts": [
+    {
+      "action": "QuickBooks write outcome: garden3d Customer create new",
+      "sourceKey": "quickbooks-write:garden3d:g:customer:new:0:1:outcome",
+      "kind": "quickbooks",
+      "actor": "agent",
+      "surface": "QuickBooks",
+      "target": "garden3d",
+      "trigger": "mcp quickbooks-write",
+      "after": "result: sent\nid after: 5202\nsync token after: 0\nsettled by: read",
+      "outcome": "sent",
+      "at": "2026-12-11T15:00:00.000Z"
+    }
+  ]
+}

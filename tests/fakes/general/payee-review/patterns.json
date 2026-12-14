@@ -1,0 +1,89 @@
+{
+  "patterns": [
+    {
+      "name": "transfer",
+      "tokens": [
+        "transfer",
+        "xfer"
+      ],
+      "pairs": []
+    },
+    {
+      "name": "venmo",
+      "tokens": [
+        "venmo"
+      ],
+      "pairs": []
+    },
+    {
+      "name": "paypal",
+      "tokens": [
+        "paypal"
+      ],
+      "pairs": [
+        [
+          "pay",
+          "pal"
+        ]
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "text": "ONLINE TRANSFER TO SAVINGS 1234",
+      "match": "transfer"
+    },
+    {
+      "text": "XFER FROM CHK",
+      "match": "transfer"
+    },
+    {
+      "text": "Venmo *Jane",
+      "match": "venmo"
+    },
+    {
+      "text": "PAYPAL *STUDIOFONTS",
+      "match": "paypal"
+    },
+    {
+      "text": "Pay Pal Inst",
+      "match": "paypal"
+    },
+    {
+      "text": "PAYPAL TRANSFER",
+      "match": "transfer"
+    },
+    {
+      "text": "TRANSFERWISE LTD",
+      "match": null
+    },
+    {
+      "text": "PAYPALS COFFEE",
+      "match": null
+    },
+    {
+      "text": "ADOBE CREATIVE CLOUD",
+      "match": null
+    },
+    {
+      "text": "ＰＡＹＰＡＬ *SHOP",
+      "match": "paypal"
+    },
+    {
+      "text": "Vénmo Payment",
+      "match": "venmo"
+    },
+    {
+      "text": "VENMO支付",
+      "match": null
+    },
+    {
+      "text": "VENMO.COM",
+      "match": null
+    },
+    {
+      "text": "PAY TO PAL",
+      "match": null
+    }
+  ]
+}

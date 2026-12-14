@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:no-reversal\n\nStacksbot can't reverse this expense: a line names a customer, which a journal entry line can't carry without leaving the expense billable. In QuickBooks, reverse it by hand with the customer named on the line."
+    }
+  ],
+  "isError": true
+}

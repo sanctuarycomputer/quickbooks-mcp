@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:masked\n\nThe stored vendor carries TaxIdentifier; nothing was sent."
+    }
+  ],
+  "isError": true
+}

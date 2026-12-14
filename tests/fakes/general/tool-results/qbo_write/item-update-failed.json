@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:failed\nreceipt: quickbooks-write:garden3d:g:item:5501:3:1\ncode: 6000\nintuit_tid: fake-tid-g001\n\nQuickBooks answered the send with another Fault."
+    }
+  ],
+  "isError": true
+}

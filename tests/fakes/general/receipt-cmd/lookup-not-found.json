@@ -1,0 +1,20 @@
+{
+  "now": "2026-12-11T15:00:00.000Z",
+  "notion": "ok",
+  "lock": null,
+  "ledger_dir_writable": true,
+  "ledger": [],
+  "request": {
+    "cmd": "lookup",
+    "company": "garden3d",
+    "family": "general",
+    "key": "quickbooks-write:garden3d:g:purchase:6101:5:1"
+  },
+  "answer": {
+    "ok": false,
+    "reason": "not-found",
+    "cause": "not-found"
+  },
+  "appended": [],
+  "receipts": []
+}

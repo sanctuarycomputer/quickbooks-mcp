@@ -1,0 +1,33 @@
+{
+  "company": "garden3d",
+  "params": {
+    "op": "create",
+    "reason": "Fixture write for contract 1.4",
+    "record": {
+      "entity": "JournalEntry",
+      "TxnDate": "2026-12-10",
+      "Line": [
+        {
+          "DetailType": "JournalEntryLineDetail",
+          "Amount": 50,
+          "JournalEntryLineDetail": {
+            "PostingType": "Debit",
+            "AccountRef": {
+              "value": "77"
+            }
+          }
+        },
+        {
+          "DetailType": "JournalEntryLineDetail",
+          "Amount": 50,
+          "JournalEntryLineDetail": {
+            "PostingType": "Credit",
+            "AccountRef": {
+              "value": "35"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,47 @@
+[
+  {
+    "name": "qbo_write",
+    "description": "Create, or update by id and sync token, one QuickBooks record of an allowed entity, checked and receipted before it is sent. A create needs its entity's required fields, and the error names any missing; a payee reference (a Purchase's EntityRef, a journal line's Entity) needs its type, Vendor or Customer.",
+    "params": {
+      "op": {
+        "type": "enum(create|update)"
+      },
+      "id": {
+        "type": "string?",
+        "pattern": "^[0-9]{1,20}$"
+      },
+      "sync_token": {
+        "type": "string?"
+      },
+      "reason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "pattern": "^(?=[^]*\\S)[^\\p{Cc}\\u2028\\u2029]*$"
+      },
+      "record": {
+        "type": "record"
+      }
+    }
+  },
+  {
+    "name": "qbo_undo_write",
+    "description": "Undo one general write by its receipt: a reversing entry for a money record, inactive for a list record, the before-values for a field edit. QuickBooks renames an inactive list record with the suffix ' (deleted)'.",
+    "params": {
+      "receipt": {
+        "type": "string",
+        "pattern": "^quickbooks-write:(sanctuary-computer|garden3d|index-space|usb-club):g:(vendor|customer|account|class|item|purchase|bill|billpayment|journalentry|transfer|deposit|vendorcredit):([0-9]{1,20}|new):[0-9]{1,20}:[1-9][0-9]{0,5}(:intent)?$"
+      },
+      "reason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "pattern": "^(?=[^]*\\S)[^\\p{Cc}\\u2028\\u2029]*$"
+      },
+      "confirm_id": {
+        "type": "string?",
+        "pattern": "^[0-9]{1,20}$"
+      }
+    }
+  }
+]

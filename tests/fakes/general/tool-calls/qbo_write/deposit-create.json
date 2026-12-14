@@ -1,0 +1,24 @@
+{
+  "company": "garden3d",
+  "params": {
+    "op": "create",
+    "reason": "Fixture write for contract 1.4",
+    "record": {
+      "entity": "Deposit",
+      "DepositToAccountRef": {
+        "value": "35"
+      },
+      "TxnDate": "2026-12-10",
+      "Line": [
+        {
+          "Amount": 75,
+          "DepositLineDetail": {
+            "AccountRef": {
+              "value": "40"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

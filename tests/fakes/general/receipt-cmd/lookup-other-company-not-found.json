@@ -1,0 +1,64 @@
+{
+  "now": "2026-12-11T15:00:00.000Z",
+  "notion": "ok",
+  "lock": null,
+  "ledger_dir_writable": true,
+  "ledger": [
+    {
+      "v": "1.4",
+      "kind": "intent",
+      "family": "general",
+      "key": "quickbooks-write:usb-club:g:purchase:6101:5:1",
+      "n": 1,
+      "at": "2026-12-11T14:40:00.000Z",
+      "company": "usb-club",
+      "entity": "Purchase",
+      "op": "update",
+      "id": "6101",
+      "sync_token": "5",
+      "fields": [
+        "EntityRef"
+      ],
+      "before": {},
+      "after": {
+        "EntityRef": {
+          "value": "5101",
+          "type": "Vendor"
+        }
+      },
+      "digests": {
+        "EntityRef": "fe6dbe6900678e5180c903ca876f1ee75da090f1cf285a2cbfa94567f065b983"
+      },
+      "reason": "Fixture write for contract 1.4",
+      "undo_of": null
+    },
+    {
+      "v": "1.4",
+      "kind": "outcome",
+      "family": "general",
+      "key": "quickbooks-write:usb-club:g:purchase:6101:5:1",
+      "m": 1,
+      "at": "2026-12-11T14:40:00.000Z",
+      "result": "sent",
+      "id_after": null,
+      "sync_token_after": "6",
+      "settled_by": null,
+      "diff": null,
+      "error": null,
+      "note": null
+    }
+  ],
+  "request": {
+    "cmd": "lookup",
+    "company": "garden3d",
+    "family": "general",
+    "key": "quickbooks-write:usb-club:g:purchase:6101:5:1"
+  },
+  "answer": {
+    "ok": false,
+    "reason": "not-found",
+    "cause": "not-found"
+  },
+  "appended": [],
+  "receipts": []
+}

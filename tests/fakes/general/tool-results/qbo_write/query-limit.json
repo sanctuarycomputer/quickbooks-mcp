@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:query-limit\n\nStep 3's settling and the rules' reads needed a 21st query; nothing was sent."
+    }
+  ],
+  "isError": true
+}

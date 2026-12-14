@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:undo-of-undo\n\nThe receipt is an undo's: write again instead; nothing was sent."
+    }
+  ],
+  "isError": true
+}

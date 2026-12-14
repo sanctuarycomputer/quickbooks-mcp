@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:item-accounts\n\nAn Item update changing its expense account; nothing was sent."
+    }
+  ],
+  "isError": true
+}
