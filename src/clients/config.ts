@@ -3,7 +3,9 @@
 // Changed by Sanctuary Computer (quickbooks-mcp-293): isWriteMode, and loadWriteConfig for the write server; loadConfig is the read server's, as it was.
 // Changed by Sanctuary Computer (quickbooks-mcp-294): loadWriteConfig also keeps NOTION_API_KEY, TZ and PATH, as given and unchecked, for the
 // receipt command's environment (contract §20), so that environment is built from this config alone.
-import { readFileSync } from "fs";
+// Changed by Sanctuary Computer (quickbooks-mcp-433): loadWriteConfig also reads the general tools' own, optional switch.
+import { readFileSync, realpathSync } from "fs";
+import { basename, dirname, join, resolve } from "path";
 import { parseCompanies, type Company } from "./companies.js";
 
 export type Config = {
@@ -20,6 +22,8 @@ export type WriteConfig = Config & {
   readonly writeSwitch: string;
   readonly writeLedger: string;
   readonly sweepStamp: string;
+  /** The general tools' switch file, as given; null when unset or empty, which leaves only them off (quickbooks-mcp-433). */
+  readonly generalWriteSwitch: string | null;
   /** Passed to the receipt command, each only when set (quickbooks-mcp-294). */
   readonly notionApiKey?: string;
   readonly tz?: string;
@@ -100,6 +104,27 @@ function writeKey(env: Record<string, string | undefined>, key: string): string 
   return value;
 }
 
+/** The file a path names, by any symlink; one not there yet, by its directory's; in a directory that can't be resolved, as given,
+ * made absolute and normalized. */
+function resolvedPath(path: string): string {
+  for (const name of [() => realpathSync(path), () => join(realpathSync(dirname(path)), basename(path))]) {
+    try {
+      return name();
+    } catch {
+      // Not there: the next way to name it.
+    }
+  }
+  return resolve(path);
+}
+
+/** The general switch: unset and empty are none. It must be a file of its own: with one for both, general writes couldn't be off alone. */
+function generalSwitch(env: Record<string, string | undefined>, writeSwitch: string): string | null {
+  const key = "QBO_GENERAL_WRITE_SWITCH";
+  const value = env[key];
+  if (value === undefined || value === "") return null;
+  return resolvedPath(value) === resolvedPath(writeSwitch) ? refuse(key, "is QBO_WRITE_SWITCH's file") : value;
+}
+
 /** Each of the receipt command's passed keys that is set, as given (quickbooks-mcp-294). */
 function passedKeys(env: Record<string, string | undefined>): { notionApiKey?: string; tz?: string; path?: string } {
   const out: { notionApiKey?: string; tz?: string; path?: string } = {};
@@ -113,7 +138,7 @@ function passedKeys(env: Record<string, string | undefined>): { notionApiKey?: s
 }
 
 /** The write server's loadConfig: the five keys in the same order, `QBO_MODE` exactly `write`, then the four write keys in contract §3's,
- * then the receipt command's three passed keys. */
+ * then the optional general switch, then the receipt command's three passed keys. */
 export function loadWriteConfig(env: Record<string, string | undefined>): WriteConfig {
   const four = firstFour(env);
   if (!isWriteMode(env)) return refuse("QBO_MODE", "is not write");
@@ -121,5 +146,6 @@ export function loadWriteConfig(env: Record<string, string | undefined>): WriteC
   const writeSwitch = writeKey(env, "QBO_WRITE_SWITCH");
   const writeLedger = writeKey(env, "QBO_WRITE_LEDGER");
   const sweepStamp = writeKey(env, "QBO_WRITE_SWEEP_STAMP");
-  return Object.freeze({ ...four, mode: "write", receiptCmd, writeSwitch, writeLedger, sweepStamp, ...passedKeys(env) });
+  const generalWriteSwitch = generalSwitch(env, writeSwitch);
+  return Object.freeze({ ...four, mode: "write", receiptCmd, writeSwitch, writeLedger, sweepStamp, generalWriteSwitch, ...passedKeys(env) });
 }

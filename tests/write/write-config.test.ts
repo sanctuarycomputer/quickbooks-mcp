@@ -49,6 +49,7 @@ describe('loadWriteConfig: accepted', () => {
       writeSwitch: '/nowhere/switch',
       writeLedger: '/nowhere/writes.jsonl',
       sweepStamp: '/nowhere/stamp',
+      generalWriteSwitch: null,
     });
     expect(Object.isFrozen(cfg)).toBe(true);
   });
@@ -58,10 +59,10 @@ describe('loadWriteConfig: accepted', () => {
   });
   // Changed by quickbooks-mcp-294 (plan T3, Q4): the receipt command's three passed keys are read here too, once, after the four, so
   // its child's environment is built from the config alone (spec A1.2, L-SEC-3). Still no start refusal for any of them.
-  it('reads the five, then the four, each once, in contract §3’s order, then NOTION_API_KEY, TZ and PATH, and nothing else', () => {
+  it('reads the five, then the four, each once, in contract §3’s order, then the optional general switch, then NOTION_API_KEY, TZ and PATH, and nothing else', () => {
     const { env, touched } = recording({ ...writeEnv(), NOTION_API_KEY: 'x', PATH: '/usr/bin', HOME: '/h' });
     loadWriteConfig(env);
-    expect(touched).toEqual([...FIVE, ...FOUR, ...PASSED]);
+    expect(touched).toEqual([...FIVE, ...FOUR, 'QBO_GENERAL_WRITE_SWITCH', ...PASSED]);
   });
   it('keeps NOTION_API_KEY, TZ and PATH as given, each absent when unset (quickbooks-mcp-294)', () => {
     expect(loadWriteConfig(writeEnv({ NOTION_API_KEY: 'n', TZ: 'America/New_York', PATH: '/bin:/usr/bin' }))).toMatchObject({

@@ -1,14 +1,14 @@
-<!-- Changed by Sanctuary Computer (quickbooks-mcp-285, quickbooks-mcp-286, quickbooks-mcp-293, quickbooks-mcp-294, quickbooks-mcp-298): describes the read-only fork and its write mode. -->
+<!-- Changed by Sanctuary Computer (quickbooks-mcp-285, quickbooks-mcp-286, quickbooks-mcp-293, quickbooks-mcp-294, quickbooks-mcp-298, quickbooks-mcp-433): describes the read-only fork and its write mode. -->
 # QuickBooks Online MCP Server
 
 ## This fork
 
 This is Sanctuary Computer's fork of the QuickBooks Online MCP server. It starts as a read-only server, and with `QBO_MODE=write` as a write server (see [Write mode](#write-mode)).
 
-- By default it is read only. It registers 31 read tools (listed under [Available Tools](#available-tools)) and `qbo_companies`. Nothing else is registered: no create, update or delete tools. Write mode registers five tools instead: the three write tools (`qbo_categorize_purchase`, `qbo_categorize_bill` and `qbo_undo_change`), `qbo_write_check` (the pre-send rules run on the newest expense, nothing sent) and `qbo_companies`.
+- By default it is read only. It registers 31 read tools (listed under [Available Tools](#available-tools)) and `qbo_companies`. Nothing else is registered: no create, update or delete tools. Write mode registers five tools instead: the three write tools (`qbo_categorize_purchase`, `qbo_categorize_bill` and `qbo_undo_change`), `qbo_write_check` (the pre-send rules run on the newest expense, nothing sent) and `qbo_companies`; and it will register `qbo_write` once an entity is built for it (see [The general write tool](#the-general-write-tool)).
 - There is no sign-in in this fork, and it never holds or stores a QuickBooks refresh token, client id or client secret. It gets an access token for the company a call names from Stacks, and keeps it in memory until 5 minutes before it expires (see [Configuration](#configuration) and [How a call works](#how-a-call-works)).
 - Every read tool takes a required `company`. `qbo_companies` lists the company keys and names you can pass.
-- Files this fork changed carry a "Changed by Sanctuary Computer (quickbooks-mcp-NNN)" notice, and files it added a "Sanctuary Computer (quickbooks-mcp-NNN)" one, where NNN is the ticket that made the change (285, 286, 291, 293, 294 or 298), where the format allows a comment (source, tests, `jest.config.js`, the docs and `.env.example`); `package.json` and `package-lock.json` can't hold one, and the fork's pull request lists their changes. Deleted files are listed there too.
+- Files this fork changed carry a "Changed by Sanctuary Computer (quickbooks-mcp-NNN)" notice, and files it added a "Sanctuary Computer (quickbooks-mcp-NNN)" one, where NNN is the ticket that made the change (285, 286, 291, 293, 294, 298, 432, 433, 442, 445 or 446), where the format allows a comment (source, tests, `jest.config.js`, the docs and `.env.example`); `package.json` and `package-lock.json` can't hold one, and the fork's pull request lists their changes. Deleted files are listed there too.
 - Licence mismatch: `LICENSE` holds the Apache-2.0 text (with "January 2025" typed for "January 2004" and a filled-in "Copyright 2025 Intuit, Inc."), while `package.json` says MIT. This fork leaves both as they are. See the ticket 283 fork review.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the start check, the token client and the guard work.
@@ -39,7 +39,7 @@ npm run build
 
 ### Configuration
 
-The read server reads five keys from its environment; the write server reads the same five and four more (see [Write mode](#write-mode)). `.env.example` lists them with placeholder values.
+The read server reads five keys from its environment; the write server reads the same five, four more and an optional one (see [Write mode](#write-mode)). `.env.example` lists them with placeholder values.
 
 | Key | Required | What it is |
 |-----|----------|------------|
@@ -88,7 +88,7 @@ Put the five keys above in the `env` block of that entry, and for the write serv
 
 ## Available Tools
 
-In read mode the server registers these 31 read tools and `qbo_companies`, and nothing else. It checks this list at start, before it registers any tool. Write mode registers its own five tools instead (see [Write mode](#write-mode)). Every read tool takes a required `company`, a key from `qbo_companies`. `qbo_companies` takes no argument and lists each company's key and name, in file order.
+In read mode the server registers these 31 read tools and `qbo_companies`, and nothing else. It checks this list at start, before it registers any tool. Write mode registers its own list instead (see [Write mode](#write-mode)). Every read tool takes a required `company`, a key from `qbo_companies`. `qbo_companies` takes no argument and lists each company's key and name, in file order.
 
 - `get_aged_payables`
 - `get_aged_receivables`
@@ -127,7 +127,7 @@ In read mode the server registers these 31 read tools and `qbo_companies`, and n
 
 ## Write mode
 
-With `QBO_MODE=write` the server is the write server. It registers five tools and no read tool: `qbo_categorize_purchase`, `qbo_categorize_bill`, `qbo_undo_change`, `qbo_write_check` and `qbo_companies`. The first three change books (see [The three write tools](#the-three-write-tools)). `qbo_write_check` is the daily check's write part (contract §19): it settles up to five unanswered sends from the receipt command's `pending` (unless `params.settle` is `false`), reads the preferences, picks the newest expense that could be categorized (the 20 newest Purchases, else the 20 newest Bills), runs the pre-send rules in their `dry` mode (no line is named, so no `size` or `noop`) on a fresh copy and the guard's dry decision on the body it would send, then asks the receipt command's `ping` and reads the sweep stamp and the switch file. It sends no update, registers no capability and asks for no intent or lookup; its answer is `ok` (with `note: no-expense` when nothing could be picked) or the first failing row's reason, and every answer lists the attempts it settled. The write server needs the five keys above and four more, and refuses to start without them. The read server loads nothing under `src/write` and ignores these keys. `.env.example` lists them, commented out. The rules for every word below are contract 1.2 §13 to §20 (`docs/contracts/quickbooks.md` in Stacksbot).
+With `QBO_MODE=write` the server is the write server. It registers five tools and no read tool: `qbo_categorize_purchase`, `qbo_categorize_bill`, `qbo_undo_change`, `qbo_write_check` and `qbo_companies`. A sixth, `qbo_write`, joins them once an entity is built for it; none is yet (see [The general write tool](#the-general-write-tool)). The first three change books (see [The three write tools](#the-three-write-tools)). `qbo_write_check` is the daily check's write part (contract §19): it settles up to five of categorize's unanswered sends (never `qbo_write`'s) from the receipt command's `pending` (unless `params.settle` is `false`), reads the preferences, picks the newest expense that could be categorized (the 20 newest Purchases, else the 20 newest Bills), runs the pre-send rules in their `dry` mode (no line is named, so no `size` or `noop`) on a fresh copy and the guard's dry decision on the body it would send, then asks the receipt command's `ping` and reads the sweep stamp and the switch file. It sends no update, registers no capability and asks for no intent or lookup; its answer is `ok` (with `note: no-expense` when nothing could be picked) or the first failing row's reason, and every answer lists the attempts it settled. The write server needs the five keys above and four more, and refuses to start without them. The read server loads nothing under `src/write` and ignores these keys. `.env.example` lists them, commented out. The rules for the words below are contract 1.2 §13 to §20, and for `qbo_write` contract 1.4 §22 to §28 (`docs/contracts/quickbooks.md` in Stacksbot).
 
 | Key | Required in write mode | What it is |
 |-----|------------------------|------------|
@@ -135,11 +135,12 @@ With `QBO_MODE=write` the server is the write server. It registers five tools an
 | `QBO_WRITE_SWITCH` | yes | The path of the switch file (see [The switch file](#the-switch-file)). |
 | `QBO_WRITE_LEDGER` | yes | The path of `writes.jsonl`. It is handed to the receipt command; this server never opens it. |
 | `QBO_WRITE_SWEEP_STAMP` | yes | The path of the job sweep's stamp (see [The sweep stamp](#the-sweep-stamp)). |
+| `QBO_GENERAL_WRITE_SWITCH` | no | The path of `qbo_write`'s own switch file (see [The general write tool](#the-general-write-tool)). Unset or empty, `qbo_write` is off: it answers `write:disabled`, or `write:sweep` first when the sweep stamp fails. It must not be the file `QBO_WRITE_SWITCH` names. |
 | `NOTION_API_KEY` | no | Read once at start, as given, and passed to the receipt command when set. |
 | `TZ` | no | Read once at start, as given, and passed to the receipt command when set. |
 | `PATH` | no | The server's own `PATH`, read once at start, as given, and passed to the receipt command when set. |
 
-A write key that is not set or is empty refuses the start: `refused to start: <KEY> is not set` or `<KEY> is empty`. The three keys that are passed on never refuse a start, set or not. See [Write mode](docs/ARCHITECTURE.md#write-mode) in the architecture document for the guard rules, the capability, the pre-send check, the compare, the send and the settling.
+A write key that is not set or is empty refuses the start: `refused to start: <KEY> is not set` or `<KEY> is empty`. `QBO_GENERAL_WRITE_SWITCH` refuses a start only when it names `QBO_WRITE_SWITCH`'s file, each path resolved through its symbolic links (a hard link isn't seen): `refused to start: QBO_GENERAL_WRITE_SWITCH is QBO_WRITE_SWITCH's file`. The three keys that are passed on never refuse a start, set or not. See [Write mode](docs/ARCHITECTURE.md#write-mode) in the architecture document for the guard rules, the capability, the pre-send check, the compare, the send and the settling.
 
 ### The three write tools
 
@@ -164,6 +165,39 @@ Each takes a required `company` and a required `params`. `qbo_categorize_purchas
 
 From the send on, every result carries `receipt:` with the attempt key, and records its outcome with the receipt command. A header `recorded: ledger` or `recorded: none` says the outcome reached the ledger only, or that the server had no confirmation. A failure after the send never says "nothing was sent": it answers `write:unknown`. When a later step fails after the outcome was decided as something other than `unknown` (the result can't be written, say), that `write:unknown` says what was decided instead of "QuickBooks didn't answer", with one of four texts: "QuickBooks stored the change." (`sent`), "QuickBooks stored the change, with differences from what was asked." (`sent-diff`), "QuickBooks refused the change: the transaction had changed since it was read." (`stale`) or "QuickBooks refused the change." (`failed`), each followed by "Its outcome, <outcome>, was recorded; this result couldn't be written." ("wasn't confirmed recorded" with `recorded: none`). See [Decided texts after a throw](docs/ARCHITECTURE.md#the-three-write-tools) in the architecture document.
 
+### The general write tool
+
+`qbo_write` creates one QuickBooks record, or updates one by its id and SyncToken (contract 1.4 §22 to §28). It takes a required `company` and `params` `{ op, id?, sync_token?, reason, record }`: `op` is `create` or `update`, an update needs `id` and `sync_token` and a create takes neither, and `record` is `{ entity, ...fields }` with only the fields that entity lists.
+
+**It is registered only when an entity is built for it, and none is yet.** The entities and the undo tools are kept in three files, each of which also writes its names out, so a start refuses one that arrives or leaves unnoticed:
+
+| File | What it holds |
+|------|---------------|
+| `src/write/general/list/index.ts` | Vendor, Customer, Account, Class and Item. Empty today. |
+| `src/write/general/money/index.ts` | Purchase, Bill, BillPayment, JournalEntry, Transfer, Deposit and VendorCredit. Empty today. |
+| `src/write/general/undo/index.ts` | The tools that undo a general write. Empty today, so nothing here undoes one yet: `qbo_undo_change` undoes categorize's changes only. |
+
+**Its switch.** `qbo_write` needs both switch files: `QBO_GENERAL_WRITE_SWITCH`'s and `QBO_WRITE_SWITCH`'s. Delete the first to stop general writes alone; delete the second to stop them and categorizing. The general switch has no say over the categorize tools, the undo or the write check.
+
+**A call runs these steps, in this order**, and stops at the first that refuses. Until step 10 nothing is sent, and until step 9 no intent is asked for. The reasons named are each step's own. Beside them, a receipt command that doesn't answer as it should is `write:receipt-failed` at any step that asks it (3, 4, 5 and 9), and a read that fails answers its own reason, such as `http-500`, `timeout` or `fork-error`:
+
+1. The sweep stamp is clean and fresh (`write:sweep`), and both switch files are there (`write:disabled`).
+2. The params are checked against the entity's fields. (This is first in fact: a call that fails it never reaches the tool.)
+3. The company's call is opened, and its earlier general updates that had no answer, each at least 10 minutes old, are settled by reading their records: those among the five oldest attempts still waiting.
+4. The preferences, the record to update and whatever the rules need are read. A record QuickBooks hasn't is `write:not-found`, and reads past the guard's 20 queries are `write:query-limit`.
+5. The rules: the closed date, inactive records, what Stacks owns and the rest of contract §24's (`write:closed`, `write:inactive`, `write:stacks-synced` and so on). A linked credit or journal entry QuickBooks hasn't is `write:not-found`. An update of a record whose own creation was undone, or is being undone, is `write:already-undone`.
+6. The record is still at the SyncToken given (`write:stale`).
+7. The body is built. One that would change nothing is `write:noop`; an entity's own step may refuse too, as `write:not-found` for a payee QuickBooks hasn't.
+8. An update's body is checked to differ from the record read only in what was asked (`write:diff`).
+9. Both switches are looked at again (`write:disabled`), a write too large for the ledger to list is `write:size`, and the receipt command is asked for the intent (`write:cap`, or `write:already-undone` as in step 5).
+10. The write is sent, once. It is never sent again, whatever the answer, a 401 or 429 included.
+
+**After the send** every result carries `receipt:` with the attempt key. A stored record is compared with what was asked: `sent` when it is the same, else `sent-diff`, which names the fields. A Fault `5010` is `write:stale`, `6200` or `6210` is `write:closed`, and any other is `write:failed`. Anything else is `write:unknown`: **the write may have landed, so look in QuickBooks before asking for it again.** A later `qbo_write` call for the same company settles an unanswered update at its step 3. An unanswered create stays unsettled for now: no tool settles one yet, and an update behind five of them waits too.
+
+**Two errors carry `receipt:` with nothing sent:** `fork-error`, when the server's own checks stopped the request after its intent was recorded, and a `write:receipt-failed` whose intent reached the ledger. Their receipt is an attempt that never left.
+
+**Both switch files are deleted** on a `sent-diff`, found at once or when an update is settled, and when an update's answer names another record (`write:unknown` with `note: id-mismatch`): general writes and categorizing both stop until someone looks and recreates the files. Here `writes_off: true` means both files are gone, one that was already gone included. If one can't be deleted, the result ends "The switch file couldn't be deleted; delete it by hand.", and both stay off in this process until the server restarts: delete the file by hand before that.
+
 ### The receipt command
 
 `QBO_WRITE_RECEIPT_CMD` is run as a child process, with no shell: the value is split on single spaces, the first word is the program. It gets one JSON request on stdin and must print one JSON object on stdout and exit 0; anything else is not ok. Its environment is only `NOTION_API_KEY`, `QBO_WRITE_LEDGER`, `PATH` and `TZ` (`NOTION_API_KEY`, `PATH` and `TZ` only when the server was started with them; never `STACKS_QBO_TOKEN`, `QBO_COMPANIES` or `HOME`). It is killed with `SIGKILL` after 20 seconds, or if it prints more than 1 MiB. Every answer is read strictly: the intent must be exactly `{ ok: true, key, n }` for this call's transaction and SyncToken, or nothing is registered or sent.
@@ -172,7 +206,7 @@ The server asks it for an **intent** before any send (what is about to be change
 
 ### The switch file
 
-`QBO_WRITE_SWITCH` is a file whose presence switches categorizing on. It must be a regular file; one that is missing, a directory, or can't be `stat`ed counts as absent. Absent, categorize answers `write:disabled` and does nothing else, and the write check answers `write:disabled` when every other part of it passed. Undo runs without it.
+`QBO_WRITE_SWITCH` is a file whose presence switches categorizing on, and which `qbo_write` needs beside its own (see [The general write tool](#the-general-write-tool)). It must be a regular file; one that is missing, a directory, or can't be `stat`ed counts as absent. Absent, categorize answers `write:disabled` and does nothing else, and the write check answers `write:disabled` when every other part of it passed. Undo runs without it.
 
 The server deletes the file itself on a `sent-diff` (answered, or found later when an unknown is settled) and on an `id-mismatch`: categorizing stops until someone looks. A success then says `writes_off: true`; an `id-mismatch` that ends in `write:unknown` is an error, which has no `writes_off` key (contract §14): its `note: id-mismatch` and its text ("writes are switched off") say it. If the file can't be deleted (anything but "it is already gone"), a success says `writes_off: false`, the server writes one line to stderr, and an in-process latch refuses every later categorize call with `write:disabled` (and the write check answers it) until the server restarts, whatever the file says. A file already gone deletes nothing either, so a success says `writes_off: false` then too. A deleted file that is recreated switches categorizing on again at once; a restart reads the file again, so the latch does not outlast one.
 

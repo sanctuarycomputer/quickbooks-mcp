@@ -4,12 +4,19 @@
 // and the switch on its fs: one each per server, so one latch (spec §3 T2). The tools get the three (T7, T8): the two categorize tools are
 // categorize.ts's (T7), undo undo.ts's (T8).
 // Changed by Sanctuary Computer (quickbooks-mcp-298): the write check is write-check.ts's, on the guard context these rules keep (spec D5).
+// Changed by Sanctuary Computer (quickbooks-mcp-433): the general tools, from their families, and a scope that gives a general call the
+// general rules and no other call them.
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { WriteTool } from "../allowlist.js";
 import { currentCall } from "../clients/call-context.js";
 import type { GuardContext } from "../clients/guard-decide.js";
 import type { ExtraRules } from "../http-guard.js";
 import { QboCompaniesTool } from "../tools/qbo-companies.tool.js";
 import { createRegistry, type Registry } from "./capability.js";
+import type { GeneralFamilies } from "./general/family.js";
+import { decideGeneral } from "./general/guard.js";
+import { runGeneral } from "./general/path.js";
+import { generalWrite, REAL_FAMILIES } from "./general/registry.js";
 import { decideWrite } from "./guard-rules.js";
 import { createKit, type WriteKit } from "./kit.js";
 import { createSwitch, type Switch } from "./switch.js";
@@ -17,27 +24,45 @@ import { categorizeTool } from "./categorize.js";
 import { undoTool } from "./undo.js";
 import { writeCheckTool } from "./write-check.js";
 
-export type WriteMode = { readonly registry: Registry; readonly sw: Switch; readonly kit: WriteKit; readonly extraRules: ExtraRules; readonly tools: readonly WriteTool[] };
+export type WriteMode = {
+  readonly registry: Registry;
+  readonly sw: Switch;
+  readonly kit: WriteKit;
+  readonly extraRules: ExtraRules;
+  readonly tools: readonly WriteTool[];
+  /** The names start holds `tools` to. */
+  readonly listed: readonly string[];
+  /** Runs `fn`, and all it awaits, under the general rules: its requests are decided by them alone, as every other call's are by categorize's. */
+  readonly inGeneral: <T>(fn: () => Promise<T>) => Promise<T>;
+};
 
 /** A kit, a registry (on the kit's mono) and a switch (on the kit's fs) of its own, the guard's rules that take from that registry (and from no other), and the write server's tools. */
-export function writeMode(deps: Partial<WriteKit> = {}): WriteMode {
+export function writeMode(deps: Partial<WriteKit> = {}, families: GeneralFamilies = REAL_FAMILIES): WriteMode {
   const kit = createKit(deps);
   const registry = createRegistry({ now: kit.mono });
   const sw = createSwitch(kit.fs);
   // The guard's own context, as it last handed it to these rules (the same one every request gets): the write check's dry decision asks on it.
   let kept: GuardContext | undefined;
+  // Which rules a request gets is its call's to say, never its shape's: a refusal by one set is never asked of the other.
+  const scope = new AsyncLocalStorage<true>();
   const extraRules: ExtraRules = {
     decide: (request, context) => {
       kept = context;
-      return decideWrite(request, context, { company: () => currentCall()?.company, registry });
+      const own = { company: () => currentCall()?.company, registry };
+      return scope.getStore() === true ? decideGeneral(request, context, own) : decideWrite(request, context, own);
     },
   };
   const tools = { registry, sw, kit };
+  const inGeneral = <T>(fn: () => Promise<T>): Promise<T> => scope.run(true, fn);
+  const entities = new Map([...families.list.entities, ...families.money.entities].map((def) => [def.entity, def]));
+  const general = generalWrite(families, tools, (company, params, runtime) => runGeneral(company, params, { runtime, tools, inGeneral, entities }));
   return Object.freeze({
     registry,
     sw,
     kit,
     extraRules: Object.freeze(extraRules),
-    tools: Object.freeze([categorizeTool("purchase", tools), categorizeTool("bill", tools), undoTool(tools), writeCheckTool({ sw, kit, guard: () => kept }), QboCompaniesTool]),
+    tools: Object.freeze([categorizeTool("purchase", tools), categorizeTool("bill", tools), undoTool(tools), writeCheckTool({ sw, kit, guard: () => kept }), QboCompaniesTool, ...general.tools]),
+    listed: Object.freeze([...general.names]),
+    inGeneral,
   });
 }

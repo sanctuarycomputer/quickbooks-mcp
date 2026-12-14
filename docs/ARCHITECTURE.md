@@ -1,4 +1,4 @@
-<!-- Changed by Sanctuary Computer (quickbooks-mcp-285, quickbooks-mcp-286, quickbooks-mcp-293, quickbooks-mcp-294, quickbooks-mcp-298): describes the read server and, with QBO_MODE=write, the write server. -->
+<!-- Changed by Sanctuary Computer (quickbooks-mcp-285, quickbooks-mcp-286, quickbooks-mcp-293, quickbooks-mcp-294, quickbooks-mcp-298, quickbooks-mcp-433): describes the read server and, with QBO_MODE=write, the write server. -->
 # Architecture Documentation
 
 This document explains the architecture, design decisions, and code patterns used in the QuickBooks Online MCP Server.
@@ -24,13 +24,13 @@ This document explains the architecture, design decisions, and code patterns use
 
 ## Overview
 
-This fork of the QuickBooks Online MCP Server is a Model Context Protocol (MCP) server with two modes. By default (`QBO_MODE` unset or `read`) it is a read-only server: it exposes a fixed list of QuickBooks Online read tools (reports and searches) to Claude Code and other MCP-compatible clients. See [Read-only fork](#read-only-fork). With `QBO_MODE=write` it is the write server, which registers five tools, and whose guard can allow one kind of update, which its categorize and undo tools send, once each; `qbo_write_check` runs the pre-send rules in their `dry` mode and sends nothing. See [Write mode](#write-mode).
+This fork of the QuickBooks Online MCP Server is a Model Context Protocol (MCP) server with two modes. By default (`QBO_MODE` unset or `read`) it is a read-only server: it exposes a fixed list of QuickBooks Online read tools (reports and searches) to Claude Code and other MCP-compatible clients. See [Read-only fork](#read-only-fork). With `QBO_MODE=write` it is the write server, which registers five tools, and `qbo_write` once an entity is built for it. Its guard can allow one kind of update, which its categorize and undo tools send, and in a general call the creates and updates `qbo_write` sends, once each; `qbo_write_check` runs the pre-send rules in their `dry` mode and sends nothing. See [Write mode](#write-mode).
 
 ### Key Metrics
 
 | Metric | Value |
 |--------|-------|
-| Registered tools | read mode: 32 (31 allowlisted read tools + `qbo_companies`); write mode: 5 (four write tools + `qbo_companies`) |
+| Registered tools | read mode: 32 (31 allowlisted read tools + `qbo_companies`); write mode: 5 (four write tools + `qbo_companies`), and `qbo_write` once a family holds an entity |
 | Server mode | read (default) or write (`QBO_MODE=write`) |
 
 ---
@@ -105,7 +105,7 @@ Every failure is one error, `refused to start: <reason>`.
 
 **Removed.** The OAuth sign-in flow, the auth server, the token store with its refresh and rotation, the switches that disabled write, update and delete tools, the attachable upload (its tool and handler) and the attachable file source.
 
-**Unregistered, not removed.** The other create, update and delete tools and their handlers are still in `src/tools/` and `src/handlers/` as upstream wrote them, but nothing registers them: `src/index.ts` passes only the allowlisted tools to `startReadServer`, or only write mode's five to `startWriteServer`, and an unlisted name refuses either start.
+**Unregistered, not removed.** The other create, update and delete tools and their handlers are still in `src/tools/` and `src/handlers/` as upstream wrote them, but nothing registers them: `src/index.ts` passes only the allowlisted tools to `startReadServer`, or only the tools write mode lists to `startWriteServer`, and an unlisted name refuses either start.
 
 **Tokens and companies.** The Stacks token client, the `company` argument on every read tool and the real `qbo_companies` answer are in place: see [Configuration](#configuration) and [Call flow](#call-flow). The HTTP guard is described under [HTTP guard](#http-guard).
 
@@ -119,7 +119,7 @@ Every failure is one error, `refused to start: <reason>`.
 2. `STACKS_QBO_TOKEN`: set and not empty. It is the `X-Api-Key` sent to Stacks.
 3. `QUICKBOOKS_ENVIRONMENT`: set, and exactly `production`.
 4. `QBO_COMPANIES`: the path of a readable entities file (`v` 1.0) whose companies each have a `stacks_key`, a `name` and `accepted_names` (the first is the name).
-5. `QBO_MODE`: optional; unset or `read` is the read server. `loadConfig` refuses any other value it is given, the empty string included, with `refused to start: QBO_MODE is not read`. The write server is the one value `write` (see [Write mode](#write-mode)); its own loader, `loadWriteConfig`, reads the same five keys in this order and then four write keys.
+5. `QBO_MODE`: optional; unset or `read` is the read server. `loadConfig` refuses any other value it is given, the empty string included, with `refused to start: QBO_MODE is not read`. The write server is the one value `write` (see [Write mode](#write-mode)); its own loader, `loadWriteConfig`, reads the same five keys in this order, then four write keys and the optional `QBO_GENERAL_WRITE_SWITCH`.
 
 `.env.example` lists them with placeholder values, the write keys commented out.
 
@@ -203,7 +203,7 @@ The read server loads nothing under `src/write` (only the probe imports `src/wri
 
 **The five tools.** `WRITE_TOOLS` in `src/allowlist.ts` lists them: `qbo_categorize_purchase`, `qbo_categorize_bill`, `qbo_undo_change`, `qbo_write_check` and `qbo_companies`. No read tool is registered. A missing, duplicate or unlisted name refuses the start before anything registers, as in read mode.
 
-Three of the write tools change books (see [The three write tools](#the-three-write-tools)); the fourth, `qbo_write_check`, changes none (see [The write check](#the-write-check)). The categorize tools and the undo are the only code that registers a capability or calls `sendUpdate`, so the guard still refuses every update that did not come from one of them; the write check calls `preSend` too, in its `dry` mode, which no capability can be registered for. `writeMode(deps)` in `src/write/mode.ts` makes the write kit (`kit.ts`: both clocks, `spawn`, `buildBody`, the write check's `dry` decision and the switch's `fs`; production passes none, tests pass their own), the registry on the kit's monotonic clock, and the switch, one each per server, and gives them to the tools; the write check gets the switch, the kit and a getter for the guard context its extra rules last kept, and no registry.
+Three of the write tools change books (see [The three write tools](#the-three-write-tools)); the fourth, `qbo_write_check`, changes none (see [The write check](#the-write-check)). The categorize tools and the undo are the only code that calls `sendUpdate`, and they and the general write path's `send.ts` (see [The general write path](#the-general-write-path)) the only code that registers a capability, so the guard still refuses every write that did not come from one of them; the write check calls `preSend` too, in its `dry` mode, which no capability can be registered for. `writeMode(deps)` in `src/write/mode.ts` makes the write kit (`kit.ts`: both clocks, `spawn`, `buildBody`, the write check's `dry` decision and the switch's `fs`; production passes none, tests pass their own), the registry on the kit's monotonic clock, and the switch, one each per server, and gives them to the tools; the write check gets the switch, the kit and a getter for the guard context its extra rules last kept, and no registry.
 
 `params` is strict. Every write tool takes a required `company` (an enum of the `QBO_COMPANIES` keys) and a required `params`. At start, `requireStrictParams` checks that `params` and every object inside it refuses an unknown key; a schema that does not (or holds a schema that can let any keys through: `z.lazy`, `any`, `unknown`, a custom schema such as `z.instanceof`, a bare transform or a `z.preprocess`, `.catch` or `z.success`; or holds schemas more than 32 deep, as a recursive one does, though a deep one that isn't is refused too) refuses the start with `refused to start: allowlist: params not strict <tool>`. What is let through and not judged: `.transform()` after a schema that is judged (its input is checked first), a schema's own checks such as `.refine` (they only take away from what it accepts), and a record's keys. A key inside `params` that the tool does not declare fails the schema, so it is the SDK's input error. A key beside `company` and `params` is stripped by the SDK, as in read mode: the handler sees only those two, and nothing says the key was dropped. `RegisterWriteTool` does not prepare the call: nothing is fetched from Stacks or sent to QuickBooks before the handler runs, and an error the handler throws is never read (an axios error carries the token and the body), so it answers `fork-error`.
 
@@ -216,9 +216,11 @@ Three of the write tools change books (see [The three write tools](#the-three-wr
 | `QBO_WRITE_LEDGER` | The path of `writes.jsonl`. |
 | `QBO_WRITE_SWEEP_STAMP` | The path of the job sweep's stamp. |
 
+A fifth, `QBO_GENERAL_WRITE_SWITCH`, is optional: the path of `qbo_write`'s own switch file (see [The general write path](#the-general-write-path)). Unset or empty it is kept as `null`, and one that names `QBO_WRITE_SWITCH`'s file refuses the start.
+
 The config holds each value as given. `loadWriteConfig` also keeps `NOTION_API_KEY`, `TZ` and `PATH` from the same environment, each only when set, as given and unchecked: they never refuse a start, and they are the only other keys the receipt command's environment is built from (see [The receipt command](#the-receipt-command)).
 
-**The guard's two extra rules.** The write mode's rules (`decideWrite` in `src/write/guard-rules.ts`) are asked first. Every POST with no `params` is theirs, whatever its URL: one that is not in the update form (another path, host, query or operation) is refused `write-update`, never by a read rule. A GET with no `params` is theirs when its whole URL, as written, is the by-id fetch form. They also refuse what `decide` would allow as `reports`. What they do not match goes to 291's `decide`.
+**The guard's two extra rules.** The write mode's rules (`decideWrite` in `src/write/guard-rules.ts`) are asked first, for every call but a general one, whose rules are its own (see [The general write path](#the-general-write-path)). Every POST with no `params` is theirs, whatever its URL: one that is not in the update form (another path, host, query or operation) is refused `write-update`, never by a read rule. A GET with no `params` is theirs when its whole URL, as written, is the by-id fetch form. They also refuse what `decide` would allow as `reports`. What they do not match goes to 291's `decide`.
 
 - `entity-by-id-write`: `GET https://quickbooks.api.intuit.com/v3/company/<R>/<purchase|bill|account|class>/<id>?minorversion=75`, with `<id>` of 1 to 20 digits. It needs a tool call and a realm the call may use, else it is refused `entity-by-id-write`. A request that carries `X-Api-Key` is refused `credential-crossing`, and one with a body `body`. (Contract 1.1's §16 named this rule `entity-by-id`; 1.2 renamed it `entity-by-id-write`, as the code does. The read server's `entity-by-id` rule, in §6, is unchanged.) A by-id GET in any other form (any other entity but the kept `companyinfo` form, another query key or another minor version) is refused by `decide`.
 - `write-update`: `POST` to `https://quickbooks.api.intuit.com/v3/company/<R>/purchase` or `https://quickbooks.api.intuit.com/v3/company/<R>/bill` with the query `operation=update&minorversion=75` or `minorversion=75&operation=update`. It needs a tool call, the call's company and a realm the call may use. The body must be a string that parses as a JSON object with a string `Id`, a string `SyncToken` and `sparse` equal to `true`. Last of all, it takes a capability. Whatever fails is refused `write-update`, except that a request that carries `X-Api-Key` is refused `credential-crossing` and a body that is not JSON `guard-error`.
@@ -230,7 +232,7 @@ The config holds each value as given. `loadWriteConfig` also keeps `NOTION_API_K
 
 **The update is sent once.** `sendUpdate` in `src/write/client.ts` takes a checked request only (a `dry` one is refused, and so is one for another company's call, or with no call that has a token and realm); its capability must be registered, else the guard refuses it. It POSTs the checked body text as it is, once, through the guarded axios instance, with a 15 second limit. The interceptors that resend a GET after a 401 or 429 resend no POST, and `sendUpdate` never sends again, whatever comes of it, a request that failed on the network included: its capability is used up before the request leaves. It answers any whole HTTP answer (status, parsed body, and an `intuit_tid` of the right form that holds no token of the call's) and rejects when there is none, an answer cut off in its body included.
 
-**The pre-send check** (`preSend` in `src/write/pre-send.ts`). It sends only GETs, through the guard, for the current call's company, and it is the only code that makes a checked request: the class is frozen and its constructor needs a private token. The rules run in this order, and the first to fail answers:
+**The pre-send check** (`preSend` in `src/write/pre-send.ts`). It sends only GETs, through the guard, for the current call's company, and it is the only code that makes a checked request for categorize and undo (`checkGeneral`, in the same file, makes a general write's, of a class of its own): the class is frozen and its constructor needs a private token. The rules run in this order, and the first to fail answers:
 
 | Step | Reason when it fails | What must hold |
 |------|--------|-----------------|
@@ -303,6 +305,39 @@ Any answer or input the check cannot read is `fork-error` (a 2xx answer that is 
 
 These four are texts beyond spec §6's table (§6 gives `write:unknown` four: a send that had no answer, one whose outcome wasn't confirmed recorded, an id-mismatch, and undo's step 4); they are given when a later step throws after the outcome was decided, so the result never says "QuickBooks didn't answer" about a change that was answered.
 
+### The general write path
+
+`qbo_write` (contract 1.4 §22 to §28) is the code under `src/write/general/`. It shares the kit, the switch, the registry, the receipt runner and `client.ts`'s one POST with the categorize tools, and none of their rules.
+
+**The families and the list** (`family.ts`, `registry.ts`). An entity is a `GeneralEntityDef`: its name, strict schema, create-required fields, update form, compare row, the fields its build step adds, and that step. Entities live in `list/index.ts` and `money/index.ts`, undo tools in `undo/index.ts`; all three are empty today, so write mode's list is exactly `WRITE_TOOLS`. `generalWrite` makes the list: the five, then `qbo_write` once there is an entity, then the undo tools. It stops the start when a family's names and what it holds differ, or an entity is outside the contract's twelve, in the wrong family or there twice. `writeMode()` gives that list as `listed`, `src/index.ts` passes it to `startWriteServer`, and a tool not on it refuses the start. `tool.ts` builds the params: one strict union over the entities, and what a create and an update must and mustn't hold.
+
+**The order of a call** (`runGeneral` in `path.ts`). The first step that refuses answers:
+
+| Step | What it does | Where |
+|------|--------------|-------|
+| 1 | The sweep stamp, then both switches. Nothing is asked of anything else. | `sweep.ts`, `generalOn` |
+| 2 | The params, checked by the SDK before the handler runs. | `tool.ts` |
+| 3 | The call is prepared; `pending` is asked, and the company's unanswered updates of at least 10 minutes are settled, the oldest first, from the five attempts `pending` lists. | `settle.ts` |
+| 4 | The preferences and the record, then every read the rules list, round by round. Ids are used as QuickBooks stores them, with no leading zeros. | `reads.ts` |
+| 5 | The rules, then a payment's linked credits and journal entries, then, for an update, whether an undo of the record's create stands. | `rules/`, `readLinked` |
+| 6 | The SyncToken given is the one read. | `path.ts` |
+| 7 | The entity's build step, on copies, and the checks of its answer (`checkBuilt`); then an update's body. | `path.ts`, `compare/form.ts` |
+| 8 | An update's self-check: its body against the record read. | `compare/self-check.ts` |
+| 9 | Both switches again, since step 3 may have turned them off; the intent's size; the intent. | `path.ts` |
+| 10 | One POST, its answer read, one outcome recorded. | `send.ts` |
+
+**The size of an intent.** `pending` answers up to five attempts in one run, and the runner kills a command that prints more than 1 MiB. So an intent whose pending line could pass a fifth of that (`PENDING_ITEM_MAX`) is `write:size`: a larger one would fail every later call for the company.
+
+**The send** (`send.ts`). `checkGeneral` makes the checked request, the registry takes its capability, and `postGeneral` sends its text once. The URL carries `requestid`, the first 40 hex characters of the SHA-256 of the attempt key, and an Item update `include=donotupdateaccountontxns`. A request the check, the registry or the guard refuses never left, so it is `fork-error` with its receipt and no outcome. Any other failure, one in reading the answer included, is `write:unknown`. After a 401 the kept token is left as it is: the next call's first GET meets the 401 and takes a new one.
+
+**Settling** (`settleRow` in `settle.ts`), by one read of the record: no such record is `unsettled` (`note: deleted`); no answer is `unknown`; the SyncToken not moved and every field as before, a reference's name aside, is `failed`; moved, with every field as asked, is `sent`; anything else is `sent-diff`. A create is left pending: nothing settles one yet, and an update behind five of them isn't listed, so it waits too.
+
+**The switches.** `generalOn` needs `QBO_WRITE_SWITCH`'s file and `QBO_GENERAL_WRITE_SWITCH`'s; unset or empty, the second is off. `loadWriteConfig` refuses a start where both name one file, each path resolved through its links. `turnOffBoth` deletes both, through the server's one latch: a file that can't be deleted turns off categorize and `qbo_write` until the restart.
+
+**The guard's rules for it** (`general/guard.ts`). A general call runs in a scope of its own (`inGeneral`, an `AsyncLocalStorage` made by `writeMode()`). In it, requests are decided by `decideGeneral`: by-id reads of the twelve entities and Invoice, up to 20 queries a call, and a create or update that a general capability allows. Every other call's are decided by `decideWrite`. What either doesn't match goes to 291's `decide`. Which one is the call's to say, never the request's shape, and what one refuses is never asked of the other.
+
+**The receipts.** `src/write/general-receipt.ts` is the one door to the receipt command for this path: `pending`, `created`, `undone`, `intent` and `outcome`, each answer read strictly.
+
 ### The receipt command
 
 `runReceipt` (`src/write/receipt-cmd.ts`) is the only code that loads `node:child_process`, and only `spawn`. It splits `QBO_WRITE_RECEIPT_CMD` on single spaces and runs it with `shell: false`, with `stdio: "pipe"`. The child's environment is built from the write config alone: `NOTION_API_KEY` and `TZ` when set, `QBO_WRITE_LEDGER`, and `PATH` when set; never `STACKS_QBO_TOKEN`, `QBO_COMPANIES` or `HOME`. The request is written to stdin as one JSON text; stderr is read and dropped, never logged. The answer is the one JSON object on stdout when the exit code is 0; a spawn error, a non-zero exit, no JSON, two JSON objects, a JSON value that is not an object, a run killed at 20 seconds (`RECEIPT_TIMEOUT_MS`) or one whose stdout passes 1 MiB (`RECEIPT_MAX_BYTES`) is `{ ok: false, reason: "failed", cause: "command" }`. Both kills are `SIGKILL`.
@@ -311,7 +346,7 @@ The intent request is made, and answered ok, before anything is registered or se
 
 ### The switch file
 
-`QBO_WRITE_SWITCH` is a file whose presence switches categorizing on (`src/write/switch.ts`, one `Switch` per server). `isOn` is true only when the latch is not set and `stat` finds a regular file; a missing file, a directory, a `stat` that fails (an `EACCES` included) and the latch are each off. Categorize asks it twice (steps 3 and 7); the write check asks it once, last (its `write:disabled`, precedence row 12); undo never asks it, so undo runs with the file absent.
+`QBO_WRITE_SWITCH` is a file whose presence switches categorizing on (`src/write/switch.ts`, one `Switch` per server); `qbo_write` needs it and its own. `isOn` is true only when the latch is not set and `stat` finds a regular file; a missing file, a directory, a `stat` that fails (an `EACCES` included) and the latch are each off. Categorize asks it twice (steps 3 and 7); the write check asks it once, last (its `write:disabled`, precedence row 12); undo never asks it, so undo runs with the file absent.
 
 A `sent-diff` (answered, or found when an unknown is settled) and an `id-mismatch` call `turnOff`, which `unlink`s the file and answers whether that worked. Success: the result's `writes_off` is `true`, and a switch file recreated afterwards turns categorizing on again at once (no latch). ENOENT (the file was already gone): `false`, no latch. Any other failure, or a throw: `false`, one fixed line on stderr with no path or token, and the latch, which refuses every later categorize call with `write:disabled` (and makes the write check answer it at row 12) until the process restarts, whatever the file says. A restart reads the file again, so a switch file that could not be deleted turns categorizing back on at the next start. When a result says `writes_off: false` after a `sent-diff`, the file must be deleted by hand (the README says so). When undo's step 4 settles a `sent-diff`, the deletion is the settle's, so it never sets the undo's own `writes_off` (contract §14 keeps it to the attempt's own `sent-diff` or `id-mismatch`). Instead every result of the call after it, success or error, ends once with a sentence (`SWITCH_TAIL` and `withTail` in `results.ts`): "Writes are switched off." (spec §6's `write:disabled` text) when the `unlink` worked; "The switch file couldn't be deleted; delete it by hand." when it failed, which undo tells from "already gone" by one `stat` of the path after `turnOff` answered false (ENOENT is gone; a file there, or a `stat` that fails any other way, is the latch, so it fails closed); nothing when it was already gone. An error's one text item gains the sentence after a space; a success gains a `WARNING:` item holding it after the data item, the only item contract §5 lets follow it. Undo adds it to its own errors (the settle's `write:receipt-failed`, the pre-send refusals and 1.0 reasons) always; `runChange` adds it to the change flow's, except "Writes are switched off." on an error whose own text says it already (this attempt's deletion: the decided tail, or the `id-mismatch` text). That is known from the flow's state, never by searching the text, which may carry QuickBooks' own words. When the settle deleted the file, an attempt's own `sent-diff` or `id-mismatch` finds it gone and still says `writes_off: true`, as §14 and the home grammar test's `change-writes-off` rule ask: the server deleted it in this call. A settle in an earlier call deleted nothing in this one. When the attempt's own `turnOff` runs after the settle, the sentence follows what the file shows after it (`SendState.turned`), not the settle: its `unlink` worked, or the file is gone after this call's settle deleted it, is "Writes are switched off." (`writes_off: true`); a failed `unlink` is followed by the same `stat` (`notDeleted`, now in `change.ts`), so a file still there, after a latched settle or put back after a deleting one, is the by-hand sentence with `writes_off: false`, and a file gone after a latched settle is no sentence with `writes_off: false`. So the added sentence never asks for a by-hand deletion after the attempt's own one, nor says writes are off with the file there (the `id-mismatch` text itself is spec §6's, unchanged).
 
@@ -393,11 +428,11 @@ allow entity-by-id-write
 src/
 ├── index.ts                    # MCP server entry point
 │                               # - Registers the 31 allowlisted tools and `qbo_companies`, through startReadServer
-│                               # - Imports ./write/mode.js only with QBO_MODE=write, then registers its five tools through startWriteServer
+│                               # - Imports ./write/mode.js only with QBO_MODE=write, then registers the tools it lists through startWriteServer
 │                               # - Handles MCP protocol communication
 │
 ├── clients/
-│   ├── config.ts               # The five keys and their start refusals; the write server's four more
+│   ├── config.ts               # The five keys and their start refusals; the write server's four more and its optional one
 │   ├── companies.ts            # Parser for the QBO_COMPANIES file
 │   ├── stacks-token.ts         # Stacks token client: keeps tokens, refetches
 │   ├── company-state.ts        # Per-call preparation: token, first-use name check
@@ -415,7 +450,7 @@ src/
 ├── guard-probe.ts              # Probe: asks decide (or, with --mode write, the dry decision) about one request, sends nothing
 │
 ├── write/                      # Write mode only; loaded by index.ts when QBO_MODE=write (guard-probe.ts loads guard-rules.ts and canonical.ts)
-│   ├── mode.ts                 # Makes the kit, the registry, the switch, the guard's extra rules and the five tools
+│   ├── mode.ts                 # Makes the kit, the registry, the switch, the guard's extra rules, the tools and their list
 │   ├── kit.ts                  # The write kit: clocks, spawn, buildBody, dry and the switch's fs
 │   ├── categorize.ts           # qbo_categorize_purchase and qbo_categorize_bill: contract §15's order
 │   ├── undo.ts                 # qbo_undo_change: contract §18's order
@@ -432,7 +467,22 @@ src/
 │   ├── capability.ts           # The capability registry
 │   ├── pre-send.ts             # The pre-send check and the checked request
 │   ├── rules.ts                # The pre-send rules, the sparse body and its check
-│   ├── client.ts               # The fetches and the one update send
+│   ├── client.ts               # The fetches, the one update send and the one general send
+│   ├── general-receipt.ts      # The general path's requests to the receipt command
+│   ├── general/                # qbo_write (contract 1.4)
+│   │   ├── family.ts           # What an entity and a family are, and start's checks of them
+│   │   ├── list/, money/       # The entities, by family (empty today)
+│   │   ├── undo/               # The undo tools of general writes (empty today)
+│   │   ├── registry.ts         # The families, and write mode's list made from them
+│   │   ├── tool.ts             # The tool's params and description
+│   │   ├── path.ts             # A call's steps 1 to 9
+│   │   ├── reads.ts            # The reads the rules need
+│   │   ├── rules/              # The rules before the body is built
+│   │   ├── compare/            # The update body, its self-check and the stored record's compare
+│   │   ├── send.ts             # Step 10: one POST, its answer, its outcome
+│   │   ├── settle.ts           # Settling an unanswered update; both switches off
+│   │   ├── guard.ts            # The guard's rules in a general call
+│   │   └── texts.ts            # The results' texts
 │   ├── compare.ts              # Digests and the compare
 │   └── canonical.ts            # Canonical JSON and SHA-256
 │
@@ -470,7 +520,7 @@ The main server file:
 - Loads the write mode modules when `QBO_MODE` is `write`, and calls `secureStart` (with write mode's rules, if loaded)
 - Initializes the MCP server
 - Calls `startReadServer` with the process environment, the server and the tool list, or, with `QBO_MODE=write`, `startWriteServer` with the write mode's tools
-- Registers the 31 allowlisted read tools and `qbo_companies`, and nothing else (write mode: its five tools, and nothing else)
+- Registers the 31 allowlisted read tools and `qbo_companies`, and nothing else (write mode: the tools `writeMode()` lists, and nothing else)
 - Manages the MCP stdio transport
 
 ### 2. QuickBooks Client (`src/clients/quickbooks-client.ts`)

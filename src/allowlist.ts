@@ -2,6 +2,7 @@
 // Changed by Sanctuary Computer (quickbooks-mcp-286): the start loads the config and builds the runtime before registering,
 // and every tool registers with it; the lists moved to tool-lists.ts (no import cycle through tool-result.ts).
 // Changed by Sanctuary Computer (quickbooks-mcp-293): write mode's list and start (contract §13). The write tools are given to it: it imports none.
+// Changed by Sanctuary Computer (quickbooks-mcp-433): write mode's start takes its list too, which the general families add to.
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { loadConfig, loadWriteConfig, type Config } from "./clients/config.js";
@@ -25,7 +26,7 @@ export interface CompaniesToolDefinition {
 export type ReadTool = ToolDefinition<any> | CompaniesToolDefinition;
 export type WriteTool = WriteToolDefinition<any> | CompaniesToolDefinition;
 
-/** Every tool of the write server. A change here is a change to what it exposes. */
+/** The write server's own five, before any general family's (write/general/registry.ts). A change here is a change to what it exposes. */
 export const WRITE_TOOLS: readonly string[] = ["qbo_categorize_purchase", "qbo_categorize_bill", "qbo_undo_change", "qbo_write_check", COMPANIES_TOOL];
 
 // A `schema` key holding undefined counts as no schema, so it can't slip a listed name past the checks.
@@ -78,10 +79,10 @@ export function registerReadTools(server: McpServer, tools: readonly ReadTool[],
   registerExactly<ToolDefinition<any>>(server, tools, [...READ_ALLOWLIST, COMPANIES_TOOL], runtime, (tool) => RegisterTool(server, tool, runtime));
 }
 
-/** Registers exactly WRITE_TOOLS, each with strict params, or throws before registering anything. */
-function registerWriteTools(server: McpServer, tools: readonly WriteTool[], runtime: WriteRuntime): void {
+/** Registers exactly the listed tools, each with strict params, or throws before registering anything. */
+function registerWriteTools(server: McpServer, tools: readonly WriteTool[], runtime: WriteRuntime, listed: readonly string[]): void {
   for (const tool of tools) if (hasSchema<WriteToolDefinition<any>>(tool)) requireStrictParams(tool.name, tool.schema);
-  registerExactly<WriteToolDefinition<any>>(server, tools, WRITE_TOOLS, runtime, (tool) => RegisterWriteTool(server, tool, runtime));
+  registerExactly<WriteToolDefinition<any>>(server, tools, listed, runtime, (tool) => RegisterWriteTool(server, tool, runtime));
 }
 
 type Env = Record<string, string | undefined>;
@@ -122,12 +123,13 @@ export function startReadServer(
   return start(env, loadConfig, (runtime) => registerReadTools(server, tools, runtime), deps);
 }
 
-/** As startReadServer, with the write server's config and WRITE_TOOLS. `secureStart` must have run, with write mode's rules. */
+/** As startReadServer, with the write server's config and `listed`, `writeMode()`'s list. `secureStart` must have run, with write mode's rules. */
 export function startWriteServer(
   env: Record<string, string | undefined>,
   server: McpServer,
   tools: readonly WriteTool[],
   deps: { now?: () => number } = {},
+  listed: readonly string[] = WRITE_TOOLS,
 ): WriteRuntime {
-  return start(env, loadWriteConfig, (runtime) => registerWriteTools(server, tools, runtime), deps);
+  return start(env, loadWriteConfig, (runtime) => registerWriteTools(server, tools, runtime, listed), deps);
 }

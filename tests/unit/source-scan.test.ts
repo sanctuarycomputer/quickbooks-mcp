@@ -90,7 +90,7 @@ describe('A1.7: no refresh material, and no disk write, on the token path', () =
   it('fs is loaded in exactly one scanned module, src/clients/config.ts, which imports readFileSync from it and nothing else', () => {
     const loads = TOKEN_PATH.flatMap((f) => refreshFinds(f, fs.readFileSync(path.join(ROOT, f), 'utf8')).filter((x) => x.includes(': loads ')));
     expect(loads).toEqual([expect.stringMatching(/^src\/clients\/config\.ts:\d+: loads fs$/)]);
-    expect(fsBindings('src/clients/config.ts', fs.readFileSync(path.join(ROOT, 'src/clients/config.ts'), 'utf8'))).toEqual(['readFileSync']);
+    expect(fsBindings('src/clients/config.ts', fs.readFileSync(path.join(ROOT, 'src/clients/config.ts'), 'utf8'))).toEqual(['readFileSync', 'realpathSync']); // realpathSync tells two names of one switch file apart; it reads no file's text and writes nothing (433)
   });
 
   it('the scan finds each form it names (identifier, property, string; an fs load by import, require or import(); a write import)', () => {
@@ -235,9 +235,14 @@ describe('A3.3: the call store is the only holder and reader of company identity
       'src/write/client.ts: checked.company', // the same
       'src/write/general/guard.ts: deps.company', // decideGeneral's company callback (the call's), never a kept company (432)
       'src/write/general/guard.ts: deps.company', // decideGeneralDry's, the same
+      'src/write/general/reads.ts: currentCall()', // recorded(): the call whose GET just failed, for its reason (433)
+      'src/write/general/reads.ts: ctx.company', // askCreated's company, the call's as the path hands it on (433)
+      'src/write/general/texts.ts: item.company', // the change line's company, the call's as the path hands it on (433)
+      'src/write/general/tool.ts: args.company', // runGeneral's company, from the SDK-checked enum (433)
       'src/write/guard-rules.ts: deps.company', // decideWrite's company callback (the call's), never a kept company
       'src/write/guard-rules.ts: deps.company', // decideDry's, the same
-      'src/write/mode.ts: currentCall()?.company', // decideWrite's company callback: the call's, read when asked
+      'src/write/mode.ts: new AsyncLocalStorage<true>', // which rules a call's requests get, no company in it (433)
+      'src/write/mode.ts: currentCall()?.company', // decideWrite's and decideGeneral's company callback: the call's, read when asked
       'src/write/mode.ts: currentCall()', // the same
       'src/write/pre-send.ts: currentCall()', // the pre-send check's call, whose failure it reads
       'src/write/pre-send.ts: call.company', // compared with the input's company, which must be the call's

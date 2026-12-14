@@ -38,12 +38,12 @@ describe('before 291’s start', () => {
 });
 
 describe('tools/list (A1.1, §13)', () => {
-  it('is exactly the five tools', async () => {
-    const { client } = await rig.start();
+  it('is exactly the five tools, and any the general families list (433)', async () => {
+    const { client, mode } = await rig.start();
     const names = (await client.listTools()).tools.map((t) => t.name);
-    expect(names).toHaveLength(5);
-    expect(new Set(names)).toEqual(new Set([...STUBS, 'qbo_companies']));
-    expect([...WRITE_TOOLS].sort()).toEqual([...names].sort());
+    expect(names).toHaveLength(mode.listed.length);
+    expect(new Set(names.filter((n) => WRITE_TOOLS.includes(n)))).toEqual(new Set([...STUBS, 'qbo_companies']));
+    expect([...mode.listed].sort()).toEqual([...names].sort());
     expect(names.filter((n) => READ_ALLOWLIST.includes(n))).toEqual([]);
   });
 
@@ -95,7 +95,7 @@ describe('tools/list (A1.1, §13)', () => {
   it('qbo_companies is the read server’s own definition and answers as there', async () => {
     const { client, mode } = await rig.start();
     expect(mode.tools.filter((t) => t.name === COMPANIES_TOOL)).toEqual([QboCompaniesTool]);
-    expect(mode.tools.at(-1)).toBe(QboCompaniesTool);
+    expect(mode.tools.slice(0, 5).map((t) => t.name)).toEqual([...WRITE_TOOLS]);
     const ok = JSON.parse(readFileSync(fakePath('tool-results/qbo_companies/ok.json'), 'utf8'));
     expect(await client.callTool({ name: 'qbo_companies', arguments: call('qbo_companies') })).toEqual(ok);
     const { inputSchema, description } = (await client.listTools()).tools.find((t) => t.name === COMPANIES_TOOL)!;
@@ -242,7 +242,7 @@ describe('start refusals (A1.3)', () => {
     tool.mockClear();
     rig.secure(writeEnv(), writeMode());
     const before = interceptorCount();
-    expect(() => startWriteServer(env, { tool } as unknown as McpServer, tools)).toThrow(new Error(message));
+    expect(() => startWriteServer(env, { tool } as unknown as McpServer, tools, {}, writeMode().listed)).toThrow(new Error(message));
     expect(tool).not.toHaveBeenCalled();
     expect(interceptorCount()).toBe(before);
     expect(rig.net.calls).toEqual([]);
@@ -347,8 +347,8 @@ describe('params that aren’t strict (contract §13)', () => {
   });
 
   it('a strict one, with a check of its own, is registered', async () => {
-    const { client } = await rig.start({ tools: withSchema(z.strictObject({ ...shape, one: z.string().refine(() => true), same: shape.settle, kept: z.strictObject(shape).transform((v) => v), codec: z.codec(z.string(), z.number(), { decode: Number, encode: String }), deep: Array.from({ length: 31 }).reduce<z.ZodType>((s) => z.strictObject({ a: s }), z.boolean()), lines: z.array(z.strictObject(shape).optional()).refine(() => true) }).refine(() => true)) });
-    expect((await client.listTools()).tools).toHaveLength(5);
+    const { client, mode } = await rig.start({ tools: withSchema(z.strictObject({ ...shape, one: z.string().refine(() => true), same: shape.settle, kept: z.strictObject(shape).transform((v) => v), codec: z.codec(z.string(), z.number(), { decode: Number, encode: String }), deep: Array.from({ length: 31 }).reduce<z.ZodType>((s) => z.strictObject({ a: s }), z.boolean()), lines: z.array(z.strictObject(shape).optional()).refine(() => true) }).refine(() => true)) });
+    expect((await client.listTools()).tools).toHaveLength(mode.listed.length);
   });
 });
 
@@ -424,7 +424,7 @@ describe('A3.10: the guard write mode starts', () => {
     const fine = fsOf(async () => undefined);
     const one = writeMode({ fs: stuck as any });
     const other = writeMode({ fs: fine as any });
-    expect(Object.keys(one).sort()).toEqual(['extraRules', 'kit', 'registry', 'sw', 'tools']);
+    expect(Object.keys(one).sort()).toEqual(['extraRules', 'inGeneral', 'kit', 'listed', 'registry', 'sw', 'tools']);
     expect(one.sw).not.toBe(other.sw);
     expect(Object.isFrozen(one.sw)).toBe(true);
     const stderr = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
