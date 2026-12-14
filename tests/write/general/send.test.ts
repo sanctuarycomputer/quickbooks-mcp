@@ -11,9 +11,10 @@ import type { GeneralEntityDef } from '../../../src/write/general/family.js';
 import type { Rec } from '../../../src/write/general/rules/index.js';
 import { createKit } from '../../../src/write/kit.js';
 import { writeMode } from '../../../src/write/mode.js';
-import { fakePath } from '../../helpers/server.js';
+import { fakePath, QBO_HOST, REALMS } from '../../helpers/server.js';
+import { stacksFake } from '../../fakes/stacks-token.js';
 import type { StubAnswer, StubCall } from '../../fakes/stub-network.js';
-import { contractEntity, generalCall, generalWorld, intentOk, STAMP_NOW, testFamilies, writeRig, type GeneralWorld } from '../write-rig.js';
+import { contractEntity, generalCall, generalWorld, intentOk, qboPath, STAMP_NOW, testFamilies, writeRig, type GeneralWorld } from '../write-rig.js';
 import { generalVector, type GeneralScript } from './receipt-rig.js';
 
 jest.setTimeout(30000);
@@ -77,6 +78,13 @@ describe('every contract call is sent once, and answers its fixture (A1.3, A3.1,
     await rig.stop();
     await sending('vendor-update').call();
     expect(JSON.parse(rig.posts()[1].body)).toEqual({ Id: '5101', SyncToken: '2', sparse: false, DisplayName: 'Fixture Vendor', Active: true, Balance: 0, CompanyName: 'Fixture Vendor Co' });
+  });
+
+  it('a field named at its stored value is no change: the result leaves it out, and it is not compared (T6-1)', async () => {
+    const { g, params } = sending('vendor-update');
+    const result = await g.call({ ...params, record: { ...params.record, DisplayName: 'Fixture Vendor' } });
+    expect(lineOf(result)).toMatchObject({ result: 'sent', fields: ['CompanyName'] });
+    expect(g.intents()).toMatchObject([{ fields: ['CompanyName'] }]);
   });
 
   it('a field its build step adds is sent (A5.3)', async () => {
@@ -177,10 +185,20 @@ describe('each other answer: its outcome, its result, one send (A1.4)', () => {
     expect(rig.posts()).toHaveLength(1);
   });
 
-  it('an answer with no record gives its intuit_tid', async () => {
-    const { g, call } = sending('vendor-create');
-    g.set({ post: () => ({ status: 500, body: '{}', headers: { intuit_tid: 'fake-tid-1' } }) });
-    expect(textOf(await call()).split('\n\n')[0]).toBe(`reason: write:unknown\nreceipt: ${keyOf('vendor-create')}\nintuit_tid: fake-tid-1`);
+  it.each<[string, string, string, (g: GeneralWorld, call: StubCall) => StubAnswer]>([
+    ['no record', 'vendor-create', 'write:unknown', status(500)],
+    ['a SyncToken that is no number', 'vendor-create', 'write:unknown', record({ SyncToken: 'x' })],
+    ['a Fault code off its form', 'vendor-create', 'write:unknown', () => fault('bad code!')],
+    ['another Id', 'class-update', 'write:unknown', record({ Id: '5409' })],
+    ['a stale version', 'account-update', 'write:stale', () => fault('5010')],
+    ['closed books', 'vendor-update', 'write:closed', () => fault('6210')],
+    ['another Fault', 'vendor-update', 'write:failed', () => fault('6000')],
+  ])('an answer with %s gives its intuit_tid (T6-2)', async (_name, name, reason, post) => {
+    const { g, call } = sending(name);
+    g.set({ post: (sent) => ({ ...post(g, sent), headers: { intuit_tid: 'fake-tid-1' } }) });
+    const headers = textOf(await call()).split('\n\n')[0].split('\n');
+    expect(headers[0]).toBe(`reason: ${reason}`);
+    expect(headers).toContain('intuit_tid: fake-tid-1');
   });
 
   it('a padded Id is the record’s own (AN1)', async () => {
@@ -314,6 +332,38 @@ describe('diff names the receipt command would not take (AN3)', () => {
     const diff = ['DocNumber', 'PrivateNote', 'diff:cut', 'field'];
     expect(lineOf(await call())).toMatchObject({ result: 'sent-diff', diff, recorded: 'notion' });
     expect(g.outcomes()).toMatchObject([{ diff }]);
+  });
+});
+
+describe('a 401 after the send (d-20261214-140203706)', () => {
+  it('the token is left: the next call’s first read is refused, gets a new one once and goes on; the first write is not sent again', async () => {
+    const NEW = ['qbo', 'fake', 'access', 'token', 'renewed'].join('-');
+    rig.tokens.push(NEW);
+    const renewed = { enterprise: 'garden3d', realm_id: REALMS.garden3d, access_token: NEW, expires_at: '2026-11-18T12:00:00Z', company_name: 'garden3d, LLC' };
+    rig.stacks = stacksFake({ sequence: ['200-garden3d.json', { status: 200, body: renewed }] });
+    const next = generalCall('class-create').params;
+    const { request } = generalVector('intent-create-ok.json');
+    const { cmd: _cmd, ...asked } = request;
+    const first = { intent: { v: '1.4', kind: 'intent', ...asked, key: keyOf('vendor-create'), n: 1, at: new Date(STAMP_NOW).toISOString() }, result: 'unknown', id_after: null, sync_token_after: null, settled_by: null };
+    const OK = { answer: { ok: true, notion: true } };
+    const { g, call } = sending('vendor-create', { pending: ['pending-empty.json', { answer: { ok: true, intents: [first] } }], intent: [intentOk(generalCall('vendor-create').params), intentOk(next)], outcome: [OK, OK] });
+    // QuickBooks stops taking the first token as the write arrives.
+    const bearer = ({ headers }: StubCall): string => String(Object.entries(headers ?? {}).find(([name]) => name.toLowerCase() === 'authorization')?.[1]);
+    const books = rig.answer;
+    let ended = false;
+    rig.answer = (sent) => {
+      ended ||= sent.method === 'POST';
+      return ended && bearer(sent) !== `Bearer ${NEW}` ? { status: 401, body: '' } : books(sent);
+    };
+
+    expect(await call()).toEqual(fixtureOf('unknown'));
+    const before = rig.net.calls.length;
+    expect(rig.net.calls.at(-1)!.method).toBe('POST');
+    expect(await g.call(next)).toEqual(fixtureOf('class-create-sent'));
+    const after = rig.net.calls.slice(before).map((sent) => [sent.hostname === QBO_HOST ? `${sent.method} ${qboPath(sent)}` : 'stacks', bearer(sent) === `Bearer ${NEW}`]);
+    expect(after).toEqual([['GET preferences', false], ['stacks', false], ['GET preferences', true], ['POST class', true]]);
+    expect(rig.posts().map(qboPath)).toEqual(['vendor', 'class']);
+    expect(g.outcomes()).toMatchObject([{ key: keyOf('vendor-create'), result: 'unknown' }, { result: 'sent' }]);
   });
 });
 

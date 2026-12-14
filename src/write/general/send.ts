@@ -50,7 +50,7 @@ const outcome = (result: GeneralOutcome["result"], over: Partial<GeneralOutcome>
   note: null,
   ...over,
 });
-const UNKNOWN: Said = { outcome: outcome("unknown"), reason: "write:unknown", kase: "" };
+const UNKNOWN: Said = Object.freeze({ outcome: Object.freeze(outcome("unknown")), reason: "write:unknown", kase: "" });
 
 /** Step 10's table, the first row that holds. `answer` is undefined when none came. */
 function read({ entity: def, op, fetched, changes, body }: SendContext, answer: UpdateAnswer | undefined): Said {
