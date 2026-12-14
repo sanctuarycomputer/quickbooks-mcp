@@ -64,6 +64,18 @@ describe('A1: each §28 request through the client, against its vectors', () => 
     }
   });
 
+  // FA4: every vector names garden3d, so a client that named it whatever it was asked would pass the rest.
+  it('names the company it is asked for: each request of usb-club’s names usb-club', async () => {
+    const fake = generalFake();
+    const asked = ['pending', 'lookup', 'created', 'intent', 'undone', 'outcome'].map((cmd) => {
+      const text = JSON.stringify(generalVector(SENT.find((name) => name.startsWith(cmd))!).request);
+      return JSON.parse(text.split('garden3d').join('usb-club')) as Request;
+    });
+    for (const request of asked) await send(doorTo(fake), request);
+    expect(fake.requests().map((sent) => JSON.stringify(sent))).toEqual(asked.map((request) => JSON.stringify(request)));
+    expect(fake.log().map(({ refused }) => refused)).toEqual([false, false, false, false, false, false]);
+  });
+
   it('the client takes runReceipt, and nothing else, from the receipt runner', () => {
     const text = readFileSync(new URL('../../../src/write/general-receipt.ts', import.meta.url), 'utf8');
     expect(text.split(/\r?\n/).filter((line) => line.includes('receipt-cmd'))).toEqual(['import { runReceipt } from "./receipt-cmd.js";']);

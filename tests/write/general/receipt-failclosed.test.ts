@@ -101,6 +101,12 @@ describe.each(Object.keys(ROWS))('A4: %s fails closed', (row) => {
     }
   });
 
+  // FA5: a command failure in the other request's words isn't this row's, so it is the command failing (D3), not the cause it names.
+  it('a command failure of the other kind: failed to an intent, write:receipt-failed to the rest', async () => {
+    const reason = row === 'intent' ? 'failed' : 'write:receipt-failed';
+    expect(await answering(row, { ok: false, reason, cause: 'lock' })).toEqual(FAILED);
+  });
+
   it('a run that exits non-zero, though it answered ok', async () => {
     expect(await run(row, JSON.stringify(ROWS[row].ok()), 1)).toEqual(FAILED);
   });
@@ -303,6 +309,16 @@ describe.each(['pending', 'lookup'])('A4: %s refuses an attempt whose line', (ro
     expect(await run(row === 'lookup' ? (door) => askLookup(door, CO, intent.key) : row, JSON.stringify(answer))).toEqual(answer);
   });
 
+  // FA3: undo_of by op, each asked by the line's own key so the undo_of rule alone decides it.
+  it.each<[string, Json]>([
+    ['a create with an undo_of', { op: 'create', id: null, sync_token: null, key: KEY.replace('6101:5', 'new:0'), before: {}, undo_of: undoOf }],
+    ['an inactivate with no undo_of', { op: 'inactivate', undo_of: null }],
+    ['a reversal with no undo_of', { op: 'reverse', id: null, sync_token: null, key: KEY.replace('6101:5', 'new:0'), before: {}, undo_of: null }],
+  ])('has %s, asked by its own key', async (_what, change) => {
+    const intent = { ...open.intent, ...change };
+    expect(await run(row === 'lookup' ? (door) => askLookup(door, CO, intent.key) : row, JSON.stringify(carrying[row]({ ...open, intent })))).toEqual(FAILED);
+  });
+
   it.each(LINES)('has %s', async (_what, change) => {
     expect(await answering(row, carrying[row]({ ...open, intent: change(open.intent) }))).toEqual(FAILED);
   });
@@ -387,6 +403,16 @@ describe('A4: an ok answer that isn’t about this request', () => {
     expect(await answering('created', { ok: true, created: false, settled_by: 'read' })).toEqual(FAILED);
     expect(await answering('undone', { ok: true, undone: 1 })).toEqual(FAILED);
     expect(await answering('outcome', { ok: true, notion: null })).toEqual(FAILED);
+  });
+});
+
+// FA1: the one request whose key the caller names. Asked by its own company the same answer is read ok, so the asked company alone decides.
+describe('A4: a lookup by one company', () => {
+  it('of another company’s key, answered with that company’s whole attempt', async () => {
+    const key = KEY.replace(CO, 'usb-club');
+    const answer = { ok: true, ...FOUND, intent: { ...FOUND.intent, company: 'usb-club', key } };
+    expect(await run((door) => askLookup(door, 'usb-club', key), JSON.stringify(answer))).toEqual(answer);
+    expect(await run((door) => askLookup(door, CO, key), JSON.stringify(answer))).toEqual(FAILED);
   });
 });
 
