@@ -104,7 +104,8 @@ function writeKey(env: Record<string, string | undefined>, key: string): string 
   return value;
 }
 
-/** The file a path names, by any symlink; one not there yet, by its directory's; in a directory that can't be resolved, as given. */
+/** The file a path names, by any symlink; one not there yet, by its directory's; in a directory that can't be resolved, as given,
+ * made absolute and normalized. */
 function resolvedPath(path: string): string {
   for (const name of [() => realpathSync(path), () => join(realpathSync(dirname(path)), basename(path))]) {
     try {

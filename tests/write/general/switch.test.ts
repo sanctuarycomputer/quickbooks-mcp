@@ -53,11 +53,21 @@ describe('QBO_GENERAL_WRITE_SWITCH at start', () => {
     ['a path through `..`', () => [file('write-enabled'), `${dir}/real/../write-enabled`]],
     ['a relative path', () => [file('write-enabled'), relative(process.cwd(), join(dir, 'write-enabled'))]],
     ['one path through `..`, in a directory that is not there', () => ['/nowhere/write-enabled', '/nowhere/a/../write-enabled']],
+    [
+      'the file the write switch is a symlink to',
+      () => {
+        const general = file('general-write-enabled');
+        symlinkSync(general, join(dir, 'write-enabled'));
+        return [join(dir, 'write-enabled'), general];
+      },
+    ],
+    ['a missing file the write switch names in a symlinked directory', () => [join(dir, 'linked', 'write-enabled'), join(dir, 'real', 'write-enabled')]],
+    ['the path the write switch names through `..`, in a directory that is not there', () => ['/nowhere/a/../write-enabled', '/nowhere/write-enabled']],
   ])('refuses %s', (_name, paths) => {
     expect(() => load(...paths())).toThrow(REFUSED);
   });
 
-  it('two paths in directories that are not there are compared as given', () => {
+  it('two paths in directories that are not there are compared by their absolute paths', () => {
     expect(load('/nowhere/a/write-enabled', '/nowhere/b/write-enabled').generalWriteSwitch).toBe('/nowhere/b/write-enabled');
   });
 });
@@ -69,6 +79,7 @@ describe('generalOn', () => {
     const [write, general] = [file('write-enabled'), file('general-write-enabled')];
     await expect(generalOn(sw(), load(write, general))).resolves.toBe(true);
     await expect(generalOn(sw(), load(write))).resolves.toBe(false);
+    await expect(generalOn(sw(), load(write, ''))).resolves.toBe(false);
     await expect(generalOn(sw(), load(write, join(dir, 'missing')))).resolves.toBe(false);
     await expect(generalOn(sw(), load(join(dir, 'missing'), general))).resolves.toBe(false);
   });
