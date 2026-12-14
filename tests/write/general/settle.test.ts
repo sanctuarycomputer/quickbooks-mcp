@@ -160,6 +160,14 @@ describe('settlePending', () => {
     expect([files(), gets()]).toEqual([[!diff, !diff], ['GET purchase/6101']]);
   });
 
+  it("an entity's own compare row is the one used: what QuickBooks adds is sent, and the switches stay on", async () => {
+    const { w, run, files, outcomes } = await settling([attempt()], { outcome: [OK] });
+    w.books['purchase/6101'] = { Purchase: stored({ EntityRef: { value: '5101', type: 'Vendor', name: 'A' } }) } as any;
+    expect(await run()).toEqual(SETTLED);
+    expect(outcomes()).toMatchObject([{ result: 'sent' }]);
+    expect(files()).toEqual([true, true]);
+  });
+
   it('a SyncToken that is no number is unknown through the read too', async () => {
     const { w, run, outcomes } = await settling([attempt()], { outcome: [OK] });
     w.books['purchase/6101'] = { Purchase: stored({ SyncToken: 'x' }) } as any;

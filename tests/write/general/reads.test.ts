@@ -96,7 +96,7 @@ describe('readById', () => {
     const record = book('Invoice', '7');
     expect(await inCall(() => readById('invoice', '7'))).toEqual({ kind: 'found', record });
   });
-  it('a Fault 610 is missing, in any status, and leaves no failure on the call', async () => {
+  it('a Fault 610 is missing, in a 4xx or a 2xx, and leaves no failure on the call', async () => {
     expect(await read()).toEqual({ kind: 'missing' });
     const left = await inCall(async () => {
       await readById('vendor', '5101');
@@ -118,6 +118,17 @@ describe('readById', () => {
     expect(next).toEqual({ kind: 'failed', failure: { reason: 'fork-error' } });
     rig.fail = () => 'timeout';
     expect(await read()).toMatchObject({ kind: 'failed', failure: { reason: 'timeout' } });
+  });
+  it.each([404, 500])('a %i holding a whole record is a failed read all the same', async (status) => {
+    w.books['vendor/5101'] = { answer: { status, body: JSON.stringify({ Vendor: { Id: '5101', SyncToken: '3' } }) } } as any;
+    expect(await read()).toMatchObject({ kind: 'failed', failure: { reason: `http-${status}` } });
+  });
+  it.each<[string, number, Rec]>([
+    ['a 500', 500, {}],
+    ['a record beside it', 200, { Vendor: { Id: '5101', SyncToken: '3' } }],
+  ])('a Fault 610 with %s does not say the record is gone (T4-6)', async (_name, status, beside) => {
+    w.books['vendor/5101'] = { answer: { status, body: JSON.stringify({ ...beside, Fault: { Error: [{ code: '610' }] } }) } } as any;
+    expect(await read()).toMatchObject({ kind: 'failed', failure: { reason: status === 500 ? 'http-500' : 'fork-error' } });
   });
   it.each<[string, Rec]>([
     ['no record under its key', { Bill: { Id: '5101', SyncToken: '3' } }],
@@ -155,6 +166,8 @@ describe('readPrefs', () => {
   it('a failed GET is its reason', async () => {
     w.books.preferences = FAULT as any;
     expect(await inCall(readPrefs)).toMatchObject({ ok: false, reason: 'http-500' });
+    w.books.preferences = { answer: { status: 500, body: JSON.stringify({ Preferences: { AccountingInfoPrefs: {} } }) } } as any;
+    expect(await inCall(readPrefs)).toMatchObject({ ok: false, reason: 'http-500' });
   });
 });
 
@@ -175,7 +188,12 @@ describe('queryAll', () => {
     w.onQuery = (statement) => (asked.push(statement), asked.length === 1 ? { QueryResponse: { Customer: full(1000) } } : (FAULT as any));
     expect(await all()).toMatchObject({ ok: false, reason: 'http-500' });
   });
+  it('a 500 holding a whole empty answer is a failed read, not no rows', async () => {
+    w.onQuery = () => ({ answer: { status: 500, body: '{"QueryResponse":{}}' } }) as any;
+    expect(await all()).toMatchObject({ ok: false, reason: 'http-500' });
+  });
   it.each<[string, Rec]>([
+    ['a null list', { QueryResponse: { Customer: null } }],
     ['no QueryResponse', {}],
     ['a QueryResponse that is a list', { QueryResponse: [] }],
     ['a list that is no list', { QueryResponse: { Customer: {} } }],
@@ -216,7 +234,7 @@ describe('gatherReads (AN2)', () => {
 
   it("asks a customer's create, its invoices and the company's customers, inactive ones too", async () => {
     await start({ general: { created: ['created-true.json'] } });
-    const fetched = book('Customer', '61', { DisplayName: 'A', CompanyName: 'A' });
+    const fetched = book('Customer', '061', { DisplayName: 'A', CompanyName: 'A' });
     const reads = await gathered(writeOf('Customer', { CompanyName: 'B' }, fetched));
     expect(reads.created).toEqual({ created: true, settled_by: null });
     expect(w.general.requests()).toEqual([{ cmd: 'created', company: 'garden3d', family: 'general', entity: 'Customer', id: '61' }]);
@@ -238,6 +256,12 @@ describe('gatherReads (AN2)', () => {
     await start({ general: { created: ['created-true.json'] } });
     const fetched = book('Item', '71', { Name: 'A', Type: 'Service', MetaData: { CreateTime } });
     expect(await gather(writeOf('Item', { Name: 'B' }, fetched))).toEqual({ ok: false, reason: 'fork-error' });
+    expect(asked).toEqual([]);
+  });
+
+  it.each([[undefined], ["61' or Id > '0"], [61]])('a customer whose Id is %j is fork-error, and no invoices are asked', async (Id) => {
+    const { customers, created }: Reads = { customers: [], created: { created: true, settled_by: null } };
+    expect(await gather(writeOf('Customer', { CompanyName: 'B' }, { Id, CompanyName: 'A' }), { ...BASE, customers, created })).toEqual({ ok: false, reason: 'fork-error' });
     expect(asked).toEqual([]);
   });
 

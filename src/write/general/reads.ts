@@ -43,12 +43,14 @@ const KEYS: ReadonlyMap<string, string> = new Map([...CONTRACT_ENTITIES, "Invoic
 
 export const readById: ById = async (path, id) => {
   const answer = await ask(() => fetchGeneral(path, id));
-  if (answer !== null && faultCode(answer.data) === "610") {
+  const given = prop(answer?.data, KEYS.get(path) as string);
+  // A settle takes an update off the pending list on this, so a server's error, or an answer that holds a record too, isn't one.
+  if (answer !== null && faultCode(answer.data) === "610" && answer.status < 500 && given === undefined) {
     // An answer, not a failure of the call.
     clearFailure();
     return { kind: "missing" };
   }
-  const record = answer?.ok === true ? prop(answer.data, KEYS.get(path) as string) : undefined;
+  const record = answer?.ok === true ? given : undefined;
   if (!isRecord(record) || !isId(record.Id) || canonicalId(record.Id) !== canonicalId(id) || !isSyncToken(record.SyncToken)) return { kind: "failed", failure: recorded() };
   return { kind: "found", record };
 };
@@ -72,7 +74,7 @@ export async function queryAll(entity: string, where: string): Promise<{ ok: tru
   for (;;) {
     const answer = await ask(() => queryPage(`select * from ${entity} where ${where} startposition ${rows.length + 1} maxresults ${PAGE}`));
     const response = answer?.ok === true ? prop(answer.data, "QueryResponse") : undefined;
-    const page = isRecord(response) ? (response[entity] ?? []) : undefined;
+    const page = isRecord(response) ? (response[entity] === undefined ? [] : response[entity]) : undefined;
     if (!Array.isArray(page) || !page.every(isRecord)) return refusal(recorded());
     rows.push(...page);
     if (page.length < PAGE) return { ok: true, rows };
@@ -107,7 +109,7 @@ async function readRecords(path: "account" | "bill", ids: readonly string[]): Pr
 }
 
 const invoicesOf = ({ entity, fetched }: GeneralWrite): string | null => {
-  if (entity === "Customer") return `CustomerRef = '${canonicalId(text(fetched?.Id))}'`;
+  if (entity === "Customer") return isId(fetched?.Id) ? `CustomerRef = '${canonicalId(fetched.Id)}'` : null;
   const made = prop(fetched?.MetaData, "CreateTime");
   return typeof made === "string" && TIME.test(made) ? `MetaData.LastUpdatedTime >= '${made}'` : null;
 };
