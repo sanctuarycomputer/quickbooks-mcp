@@ -5,7 +5,8 @@
 // scripts/quickbooks/write-receipt.mjs at 5b4596c2a, each named below; it checks no request's shape, which the receipt door's own tests
 // do. With `hold`, the second `created` run, told by counting `created` requests in `log` under the lock, waits (up to 10 s, the lock let
 // go) until `holdKey`'s latest result is no longer null or `unknown`, so which settler asks second is certain. Each answer is logged
-// after its request, as `{ answered, answer }`. Touches only its two files; no network.
+// after its request, as `{ answered, answer }`. With `hold`, an `outcome` run also waits until two `pending` requests are logged, so both
+// settlers list the attempt before either records it. Touches only its two files; no network.
 import { appendFileSync, mkdirSync, readFileSync, rmdirSync } from "node:fs";
 
 const script = JSON.parse(readFileSync(process.argv[2], "utf8"));
@@ -108,6 +109,10 @@ async function main() {
     appendFileSync(script.log, `${JSON.stringify(req)}\n`);
     return before;
   });
+  const listed = () => linesOf(script.log).filter((r) => r.cmd === "pending").length >= 2;
+  if (script.hold && req.cmd === "outcome") {
+    for (const until = Date.now() + 10_000; !(await locked(listed)) && Date.now() < until; ) await sleep(10);
+  }
   if (script.hold && req.cmd === "created" && place === 1) {
     for (const until = Date.now() + 10_000; !(await locked(settled)) && Date.now() < until; ) await sleep(10);
   }
