@@ -63,7 +63,8 @@ it('a create after the limit waits though it needs no query: no outcome for it',
   const { entity: _entity, ...body } = bare;
   // Too bare to tell its record: settled alone it is unsettled, with no query.
   const later = unanswered('Purchase', { body, n: 1, minutes: 35 });
-  const s = await settling(rig, [creates[0], later, update], { outcome: [OK] });
+  // Its lookup is there to answer, so only the wait keeps it from being recorded.
+  const s = await settling(rig, [creates[0], later, update], { lookup: [{ answer: { ok: true, ...later } }], outcome: [OK, OK] });
   s.w.onQuery = (() => PAGE) as any;
   expect(await s.run()).toEqual({ ok: true, off: false, tail: undefined });
   expect(s.outcomes().map(({ key }) => key)).toEqual([update.intent.key]);
