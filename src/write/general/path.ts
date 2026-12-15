@@ -95,7 +95,7 @@ const INCLUDE = canonicalJson({ include: "donotupdateaccountontxns" });
 /**
  * Step 7's checks of what a build step answered, before anything rests on it: a break of its own rules is fork-error. A symbol is read on
  * the answer as given, which JSON would drop: only a top-level clear of each name in `cleared`, which an undo's plan cleared, is taken, and
- * each of those must be one. An answer JSON refuses, as one that holds itself, is fork-error too. The rest is read after the round trip, so a top-level undefined alone still leaves a create nothing to make.
+ * each of those must still be one after the round trip. An answer JSON refuses, as one that holds itself, is fork-error too. The rest is read after the round trip, so a top-level undefined alone still leaves a create nothing to make.
  */
 export function checkBuilt(def: GeneralEntityDef, op: "create" | "update", { fields: raw, query }: Extract<BuildAnswer, { ok: true }>, cleared: readonly string[] = []): Refusal | null {
   let fields: Rec;

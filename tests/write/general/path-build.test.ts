@@ -254,7 +254,17 @@ describe('checkBuilt and a clear (444 "How a clear travels")', () => {
     expect(check({ CompanyName: CLEAR, DisplayName: 'A' }, ['CompanyName'])).toBeNull();
   });
 
-  it('a symbol 100,000 levels down is found without overflowing', () => {
+  it('an answer whose read throws is fork-error (T4-9)', () => {
+    const thrower = Object.defineProperty({}, 'Line1', {
+      enumerable: true,
+      get: () => {
+        throw new Error('a bug');
+      },
+    });
+    expect(check({ BillAddr: thrower as Rec })).toEqual(FORK);
+  });
+
+  it('a symbol 100,000 levels down is fork-error, not a throw', () => {
     let deep: unknown = Symbol('deep');
     for (let i = 0; i < 100_000; i++) deep = i % 2 === 0 ? [deep] : { a: deep };
     expect(check({ BillAddr: deep as Rec })).toEqual(FORK);

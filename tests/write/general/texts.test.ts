@@ -144,7 +144,10 @@ describe('the undo entry\'s texts (444 A2.12)', () => {
     'undo-of-undo': '',
     unknown: 'undo',
   };
-  /** A fixture whose text names a value of its own call: only its header block is compared. */
+  /**
+   * Only the header block is compared: one names a value of its own call, and the balance's says "account" where the server's one text
+   * serves every entity the rule covers (433's).
+   */
   const UNDO_HEADER_ONLY: Record<string, string> = { 'inactivate-account-balance': '', 'read-settled-stacks-synced': '' };
 
   it('every error fixture is in exactly one group', () => {
