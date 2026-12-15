@@ -69,8 +69,14 @@ it('a create after the limit waits though it needs no query: no outcome for it',
   s.w.onQuery = (() => PAGE) as any;
   expect(await s.run()).toEqual({ ok: true, off: false, tail: undefined });
   expect(s.outcomes().map(({ key }) => key)).toEqual([update.intent.key]);
-  // The refused query is the settle's, never the call's (T3-4).
-  expect(s.failure()).toBeNull();
+});
+
+it('the limit met with nothing asked after it: the call holds no failure of it (T3-4)', async () => {
+  // A later read would clear it anyway, so the create is alone.
+  const s = await settling(rig, [creates[0]], { outcome: [OK] });
+  s.w.onQuery = (() => PAGE) as any;
+  expect(await s.run()).toEqual({ ok: true, off: false, tail: undefined });
+  expect([s.outcomes(), s.failure()]).toEqual([[], null]);
 });
 
 it('another refusal of the guard is no limit: it goes on up, and nothing is recorded (T3-5)', async () => {
