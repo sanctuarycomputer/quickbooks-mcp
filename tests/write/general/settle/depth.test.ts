@@ -64,6 +64,8 @@ describe('a pending line nested too deep (A3.4)', () => {
     ['one line 101 deep', [line(1, 100)]],
     ['a sound line, then a deep one (T2-2)', [line(1, 0), line(2, 100)]],
     ['a deep line, then a sound one (T2-2)', [line(1, 100), line(2, 0)]],
+    ['an old sound line beside a fresh deep one (T2B-1)', [line(1, 0), { ...line(2, 100), intent: { ...line(2, 100).intent, at: old.intent.at } }]],
+    ['an old sound line beside an old deep create (T2B-1)', [line(1, 0), { ...line(2, 0), intent: { ...line(2, 0).intent, op: 'create', id: null, sync_token: null, key: old.intent.key.replace(/:6101:5:1$/, ':new:0:2'), before: {}, after: { EntityRef: nested(100) } } }]],
   ])('%s: write:receipt-failed, nothing read and nothing else asked', async (_name, lines) => {
     const g = generalWorld(rig, { pending: [listing(...lines)], intent: [intentOk(next)] });
     g.stores();
