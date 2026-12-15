@@ -57,6 +57,8 @@ function read({ entity: def, op, fetched, changes, body }: SendContext, answer: 
   if (answer === undefined) return UNKNOWN;
   const { status, data, intuit_tid: tid } = answer;
   if (isRecord(data) && Object.keys(data).includes("Fault")) {
+    // QuickBooks' own failure doesn't say a create wasn't stored, and no record is known to look at: it stays pending (435, d-20261215-101828870).
+    if (op === "create" && status >= 500) return { ...UNKNOWN, tid };
     const errors = prop(data.Fault, "Error");
     const code = Array.isArray(errors) ? prop(errors[0], "code") : undefined;
     if (typeof code !== "string" || !FAULT_CODE.test(code)) return { ...UNKNOWN, tid };

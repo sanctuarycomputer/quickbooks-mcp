@@ -230,6 +230,47 @@ describe('each other answer: its outcome, its result, one send (A1.4)', () => {
   });
 });
 
+// Sanctuary Computer (quickbooks-mcp-435): a 5xx Fault doesn't say a create was not stored, and nothing on the books names it yet.
+describe('a Fault in a 5xx answer (435 C3.4)', () => {
+  it.each(
+    ['bill-create', 'vendor-create'].flatMap((name): [string, number, string][] => [
+      [name, 500, '6000'],
+      [name, 503, '6000'],
+      [name, 500, '5010'],
+      [name, 500, '6200'],
+    ]),
+  )('%s answered %i with Fault %s is write:unknown, left pending, both files kept', async (name, status, code) => {
+    const { g, call } = sending(name);
+    g.set({ post: () => fault(code, 'fake-tid-g009', status) });
+    const result = await call();
+    expect(result.isError).toBe(true);
+    expect(reasonOf(result)).toBe('reason: write:unknown');
+    expect(textOf(result)).toContain(`receipt: ${keyOf(name)}`);
+    expect(textOf(result)).toContain('intuit_tid: fake-tid-g009');
+    expect(rig.posts()).toHaveLength(1);
+    expect(g.outcomes()).toMatchObject([{ key: keyOf(name), ...NOTHING, result: 'unknown' }]);
+    expect(files(g)).toEqual([true, true]);
+  });
+
+  it.each<[string, string, Rec]>([
+    ['6000', 'write:failed', { result: 'failed', error: { code: '6000', intuit_tid: 'fake-tid-g009' } }],
+    ['5010', 'write:stale', { result: 'stale' }],
+  ])("an update's Fault %s still decides: %s", async (code, reason, outcome) => {
+    const { g, call } = sending('purchase-update');
+    g.set({ post: () => fault(code, 'fake-tid-g009', 500) });
+    expect(reasonOf(await call())).toBe(`reason: ${reason}`);
+    expect(g.outcomes()).toMatchObject([{ key: keyOf('purchase-update'), ...NOTHING, ...outcome }]);
+    expect(rig.posts()).toHaveLength(1);
+  });
+
+  it("a create's Fault in a 499 still decides", async () => {
+    const { g, call } = sending('bill-create');
+    g.set({ post: () => fault('6000', undefined, 499) });
+    expect(reasonOf(await call())).toBe('reason: write:failed');
+    expect(g.outcomes()).toMatchObject([{ result: 'failed' }]);
+  });
+});
+
 describe('a write that never left', () => {
   const ended = (g: GeneralWorld, result: Result, key: string): void => {
     expect(textOf(result)).toBe(`reason: fork-error\nreceipt: ${key}\n\nThe server failed before it could read QuickBooks.`);
