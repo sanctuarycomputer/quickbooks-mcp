@@ -309,7 +309,7 @@ These four are texts beyond spec §6's table (§6 gives `write:unknown` four: a 
 
 `qbo_write` (contract 1.4 §22 to §28) is the code under `src/write/general/`. It shares the kit, the switch, the registry, the receipt runner and `client.ts`'s one POST with the categorize tools, and none of their rules.
 
-**The families and the list** (`family.ts`, `registry.ts`). An entity is a `GeneralEntityDef`: its name, strict schema, create-required fields, update form, compare row, the fields its build step adds, and that step. Entities live in `list/index.ts` and `money/index.ts`, undo tools in `undo/index.ts`; all three are empty today, so write mode's list is exactly `WRITE_TOOLS`. `generalWrite` makes the list: the five, then `qbo_write` once there is an entity, then the undo tools. It stops the start when a family's names and what it holds differ, or an entity is outside the contract's twelve, in the wrong family or there twice. `writeMode()` gives that list as `listed`, `src/index.ts` passes it to `startWriteServer`, and a tool not on it refuses the start. `tool.ts` builds the params: one strict union over the entities, and what a create and an update must and mustn't hold.
+**The families and the list** (`family.ts`, `registry.ts`). An entity is a `GeneralEntityDef`: its name, strict schema, create-required fields, update form, compare row, the fields its build step adds, and that step. Entities live in `list/index.ts` and `money/index.ts`, undo tools in `undo/index.ts`. The money family holds its seven, so write mode's list is `WRITE_TOOLS` and `qbo_write`; the list and undo families are empty today. The money entities share one build step (`money/tools/build.ts`): it reads each payee by its type and sends the stored name, drops every other reference's name, and adds the home currency to a multi-currency create that gives none, but for a Transfer. `generalWrite` makes the list: the five, then `qbo_write` once there is an entity, then the undo tools. It stops the start when a family's names and what it holds differ, or an entity is outside the contract's twelve, in the wrong family or there twice. `writeMode()` gives that list as `listed`, `src/index.ts` passes it to `startWriteServer`, and a tool not on it refuses the start. `tool.ts` builds the params: one strict union over the entities, and what a create and an update must and mustn't hold.
 
 **The order of a call** (`runGeneral` in `path.ts`). The first step that refuses answers:
 
@@ -471,7 +471,8 @@ src/
 │   ├── general-receipt.ts      # The general path's requests to the receipt command
 │   ├── general/                # qbo_write (contract 1.4)
 │   │   ├── family.ts           # What an entity and a family are, and start's checks of them
-│   │   ├── list/, money/       # The entities, by family (empty today)
+│   │   ├── list/               # The list entities (empty today)
+│   │   ├── money/              # The seven money entities; tools/ has their schemas and build step
 │   │   ├── undo/               # The undo tools of general writes (empty today)
 │   │   ├── registry.ts         # The families, and write mode's list made from them
 │   │   ├── tool.ts             # The tool's params and description
