@@ -127,7 +127,7 @@ Every failure is one error, `refused to start: <reason>`.
 
 ## Call flow
 
-This is the read server's call. Steps 1 to 4 are `RegisterTool`'s; a write tool's call opens no call context, asks Stacks for nothing and checks no name before its handler; the categorize handlers open and prepare their call themselves after their first three checks, undo opens its call at once (`runInCall` around its whole handler) and prepares it when it first needs QuickBooks, and `qbo_write_check` opens its call at once and prepares it when it first needs QuickBooks, as undo does (see [The write check](#the-write-check)). Step 5 and, for a GET, step 6 hold in write mode too.
+This is the read server's call. Steps 1 to 4 are `RegisterTool`'s; a write tool's call opens no call context, asks Stacks for nothing and checks no name before its handler; the categorize handlers open and prepare their call themselves after their first three checks, undo opens its call at once (`runInCall` around its whole handler) and prepares it when it first needs QuickBooks, `qbo_write_check` opens its call at once and prepares it when it first needs QuickBooks, as undo does (see [The write check](#the-write-check)), and `qbo_write` opens and prepares its own at its step 3 (see [The general write path](#the-general-write-path)). Step 5 and, for a GET, step 6 hold in write mode too.
 
 1. A tool call arrives with `company`, a key from `qbo_companies`.
 2. The call context starts (`src/clients/call-context.ts`). It holds the call's company, tokens, realm and failure, and is not shared between calls. What is kept across calls is each company's token, realm, refusal and passed name check (`stacks-token.ts`, `company-state.ts`).
@@ -147,20 +147,20 @@ Every request that leaves the server goes through one guard. It decides each req
 
 **Where it hooks.** `node-quickbooks` requires the CommonJS `axios` instance, which is a different object from the fork's ESM `import axios`. `guardedAxios()` returns that CommonJS instance. `installGuard` sets the guard as its `defaults.adapter` and adds a request interceptor that refuses (`transport`) any request whose config names another adapter. `main()` in `src/index.ts` calls `secureStart(process.env, process.execArgv)`, which installs it, before any tool registers. In read mode that is the first thing `main()` does after testing `QBO_MODE`; in write mode the import of `./write/mode.js` and `writeMode()` come first, and `secureStart` is also given `{ extraRules }`.
 
-**What it allows.** Contract 1.1 §6 in Stacksbot's `docs/contracts/quickbooks.md` is the rule set; this document does not restate it. The allow rules are `companyinfo`, `preferences`, `query`, `reports` and `stacks`. Every other request is refused with a rule name. This is read mode. Write mode adds the allow rules `entity-by-id-write` and `write-update`, asked first, and refuses `reports`: see [Write mode](#write-mode). The guard's own rule names are:
+**What it allows.** Contract 1.1 §6 in Stacksbot's `docs/contracts/quickbooks.md` is the rule set; this document does not restate it. The allow rules are `companyinfo`, `preferences`, `query`, `reports` and `stacks`. Every other request is refused with a rule name. This is read mode. Write mode adds the allow rules `entity-by-id-write` and `write-update`, asked first, and refuses `reports`: see [Write mode](#write-mode). A `qbo_write` call is decided by `general-by-id`, `general-query` and a `write-update` of its own instead: see [The general write path](#the-general-write-path). The guard's own rule names are:
 
 - `raw-text`: the URL spelling is one `new URL` would rewrite, or its head is not the exact allowed head.
 - `dot-segments`: the raw path holds a `\`, a `%2e`, or a `.` or `..` segment.
 - `stacks-config`: the configured Stacks URL breaks the contract's form, or has no usable hostname.
-- `body`: the request has a body (in write mode, the update's body is allowed only by the `write-update` rule).
+- `body`: the request has a body (in write mode, the body of an update or a create is allowed only by the `write-update` rule).
 - `credential-crossing`: a QuickBooks request carries `X-Api-Key`, or a Stacks request carries `Authorization`.
-- `guard-error`: an exception inside the guard, or the decided URL differs from the instance's own `getUri`. In write mode, also a check the adapter makes before the rules, and an update body that is not JSON.
+- `guard-error`: an exception inside the guard, or the decided URL differs from the instance's own `getUri`. In write mode, also a check the adapter makes before the rules, and an update or create body that is not JSON.
 - `transport`: the interceptor above.
 - `backstop`: the backstop below.
 
 `decide` lives in `src/clients/guard-decide.ts`. It loads no network module and sends nothing. The adapter and the probe both call it.
 
-**Transport pins.** The guard sends only the decided URL, with no `params`. It sets `maxRedirects: 0`, `proxy: false` and its own `https.Agent({ rejectUnauthorized: true })`. From the request config it keeps `method`, `headers`, `responseType`, `timeout`, `transformRequest`, `transformResponse` and `validateStatus` (the `KEPT` list), each but `method` and `headers` only as an own property. Every other key is dropped, with one exception: for a request the `write-update` rule allowed (write mode only), the guard also sends the request's `data`, which is the whole update body. No other request is sent with a body. The guard passes the request's `timeout` through unchanged (in write mode, one it refuses for an update is named under [Write mode](#write-mode)). Every QuickBooks GET carries a 15 second limit (`QBO_LIMIT_MS` in `src/clients/qbo-transport.ts`), and `sendUpdate` sets the same one on the update; the Stacks token request sets its own 10 second timeout.
+**Transport pins.** The guard sends only the decided URL, with no `params`. It sets `maxRedirects: 0`, `proxy: false` and its own `https.Agent({ rejectUnauthorized: true })`. From the request config it keeps `method`, `headers`, `responseType`, `timeout`, `transformRequest`, `transformResponse` and `validateStatus` (the `KEPT` list), each but `method` and `headers` only as an own property. Every other key is dropped, with one exception: for a request the `write-update` rule allowed (write mode only), the guard also sends the request's `data`, which is the whole body of the update or create. No other request is sent with a body. The guard passes the request's `timeout` through unchanged (in write mode, one it refuses for an update is named under [Write mode](#write-mode)). Every QuickBooks GET carries a 15 second limit (`QBO_LIMIT_MS` in `src/clients/qbo-transport.ts`), and `sendUpdate` and `postGeneral` set the same one on what they send; the Stacks token request sets its own 10 second timeout.
 
 **The backstop.** `installBackstop()` replaces these on the module and global objects:
 
@@ -226,7 +226,7 @@ The config holds each value as given. `loadWriteConfig` also keeps `NOTION_API_K
 - `write-update`: `POST` to `https://quickbooks.api.intuit.com/v3/company/<R>/purchase` or `https://quickbooks.api.intuit.com/v3/company/<R>/bill` with the query `operation=update&minorversion=75` or `minorversion=75&operation=update`. It needs a tool call, the call's company and a realm the call may use. The body must be a string that parses as a JSON object with a string `Id`, a string `SyncToken` and `sparse` equal to `true`. Last of all, it takes a capability. Whatever fails is refused `write-update`, except that a request that carries `X-Api-Key` is refused `credential-crossing` and a body that is not JSON `guard-error`.
 - `reports` is refused in write mode (`reports`). Anything else (a GET in any other form, another method, a request with `params`) is decided as in read mode, and an exception inside a rule is `guard-error`.
 
-**The capability** (`src/write/capability.ts`). It is bound to the company, the entity (`purchase` or `bill`) and the SHA-256 of the exact body text. It can be used once: `take` finds and removes an entry in one step, and only a `take` that finds one allows the request. It lives 60 seconds, measured on a clock that never goes back; it is expired at 60000 ms, and expired entries are dropped on each `register` and `take`. It is made only from a checked request: `register` throws `CapabilityError` for anything `preSend` did not make, and for a `dry` one. Each checked request registers once: `register` refuses one it has registered before, and one whose age (the registry's clock less its `checkedAt`, stamped when `preSend` made it) is not in [0, 60000) ms, so one check can be sent once and only within 60 seconds of the check. Two checks of one body are two entries, and each request uses one.
+**The capability** (`src/write/capability.ts`). It is bound to the company, the entity (`purchase` or `bill`; any of the twelve for a general write, with its form and `requestid`) and the SHA-256 of the exact body text. It can be used once: `take` finds and removes an entry in one step, and only a `take` that finds one allows the request. It lives 60 seconds, measured on a clock that never goes back; it is expired at 60000 ms, and expired entries are dropped on each `register` and `take`. It is made only from a checked request: `register` throws `CapabilityError` for anything `preSend` (or, for a general write, `checkGeneral`) did not make, and for a `dry` one. Each checked request registers once: `register` refuses one it has registered before, and one whose age (the registry's clock less its `checkedAt`, stamped when it was made) is not in [0, 60000) ms, so one check can be sent once and only within 60 seconds of the check. Two checks of one body are two entries, and each request uses one.
 
 **What the adapter checks before the rules.** With extra rules installed (write mode only), the guard's adapter first checks what axios, Node or the backstop would change or refuse (`checkSendable` in `src/http-guard.ts`). A GET with a `Host` header is refused. Any other request, to any URL, may carry only `Authorization`, `Content-Type` and `Accept` (any case), with string values of printable ASCII and tabs, and `Content-Type`, when present, must be exactly `application/json`; its `timeout`, when set, must be an integer from 0 to 2147483647. A request with no `params` must also have the URL axios composes as its URL. Each failure is `guard-error`, whatever rule the request would have met. All of this runs before the rules are asked, so a refused request consumes no capability: the capability is taken last, and nothing in the adapter after an allowed update refuses it.
 
@@ -526,7 +526,7 @@ The main server file:
 
 ### 2. QuickBooks Client (`src/clients/quickbooks-client.ts`)
 
-Wraps the `node-quickbooks` library, but has no sign-in. `QuickbooksClient.getInstance()` builds the instance from the current call's Stacks access token and realm. The OAuth flow, the auth server and the token store are removed, and the fork never holds or stores a refresh token, client id or client secret. Write mode's own fetches and its update do not use it: `src/write/client.ts` sends them through the guarded axios instance.
+Wraps the `node-quickbooks` library, but has no sign-in. `QuickbooksClient.getInstance()` builds the instance from the current call's Stacks access token and realm. The OAuth flow, the auth server and the token store are removed, and the fork never holds or stores a refresh token, client id or client secret. Write mode's own fetches, updates and creates do not use it: `src/write/client.ts` sends them through the guarded axios instance.
 
 ### 3. Handlers (`src/handlers/*.handler.ts`)
 
@@ -544,7 +544,7 @@ Define the MCP tool interface:
 - Zod schema for input validation
 - Links to handler function
 
-Write mode's tools are `categorizeTool` in `src/write/categorize.ts` (called for `purchase` and `bill`), `undoTool` in `src/write/undo.ts` and `writeCheckTool` in `src/write/write-check.ts`. Each definition carries its handler, and there is no file under `src/handlers` for them; `qbo_companies` is shared with the read server.
+Write mode's tools are `categorizeTool` in `src/write/categorize.ts` (called for `purchase` and `bill`), `undoTool` in `src/write/undo.ts`, `writeCheckTool` in `src/write/write-check.ts` and `qboWriteTool` in `src/write/general/tool.ts`. Each definition carries its handler, and there is no file under `src/handlers` for them; `qbo_companies` is shared with the read server.
 
 ### 5. Helpers (`src/helpers/format-error.ts`)
 
@@ -765,7 +765,7 @@ MCP client sends a tool invocation
 
 ## Performance Considerations
 
-1. **Minimal Payloads**: A read sends no body. Write mode's one update is a sparse update, but carries every fetched field except `MetaData`, and the whole `Line` array (see [Write mode](#write-mode))
+1. **Minimal Payloads**: A read sends no body. Categorize's and undo's update is a sparse update, but carries every fetched field except `MetaData`, and the whole `Line` array (see [Write mode](#write-mode)). `qbo_write`'s create carries its own fields; its update carries only the changes, or the whole stored record with them, as the entity's update form says (see [The general write path](#the-general-write-path))
 2. **No Polling**: Direct request/response pattern
 
 ---

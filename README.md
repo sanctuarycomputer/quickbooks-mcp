@@ -243,7 +243,7 @@ It prints `allow <rule>` or `allowed-with-capability write-update` (exit 0), or 
 
 ## How a call works
 
-This is the read server's call; the write tools' own order is under [The three write tools](#the-three-write-tools). There is no sign-in. The fork gets a short-lived access token for each company from Stacks and keeps it in memory until 5 minutes before it expires.
+This is the read server's call; the write tools' own orders are under [The three write tools](#the-three-write-tools) and, for `qbo_write`, [The general write tool](#the-general-write-tool). There is no sign-in. The fork gets a short-lived access token for each company from Stacks and keeps it in memory until 5 minutes before it expires.
 
 1. A tool call arrives with `company`.
 2. The call context starts. It holds that call's company, tokens and failure, and is not shared between calls. What is kept across calls is each company's token, realm, refusal and passed name check.
