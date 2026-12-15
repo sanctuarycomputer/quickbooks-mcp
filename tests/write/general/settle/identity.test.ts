@@ -43,6 +43,8 @@ describe('a part the body carried, changed alone, is no match', () => {
     ['a Transfer to account', 'Transfer', bodyOf('Transfer'), { ToAccountRef: { value: '35' } }],
     ['a Deposit account', 'Deposit', bodyOf('Deposit'), { DepositToAccountRef: { value: '37' } }],
     ['a Vendor Credit vendor', 'VendorCredit', bodyOf('VendorCredit'), { VendorRef: { value: '5101' } }],
+    ['a Bill vendor', 'Bill', bodyOf('Bill'), { VendorRef: { value: '5102' } }],
+    ['a Bill Payment vendor', 'BillPayment', bodyOf('BillPayment'), { VendorRef: { value: '5102' } }],
     ['a Bill A/P account', 'Bill', { ...bodyOf('Bill'), APAccountRef: { value: '33' } }, { APAccountRef: { value: '34' } }],
     ['a card account', 'BillPayment', { ...bodyOf('BillPayment'), CheckPayment: undefined, PayType: 'CreditCard', CreditCardPayment: { CCAccountRef: { value: '36' } } }, { CreditCardPayment: { CCAccountRef: { value: '35' } } }],
     ['a journal line account', 'JournalEntry', bodyOf('JournalEntry'), { Line: bodyOf('JournalEntry').Line.map((l: Rec, i: number) => (i === 0 ? { ...l, JournalEntryLineDetail: { ...l.JournalEntryLineDetail, AccountRef: { value: '84' } } } : l)) }],
@@ -72,6 +74,7 @@ describe('names (SB4)', () => {
     ['a tab and a newline inside', 'Acme\t\nCo', { DisplayName: 'ACME CO' }, true],
     ['the deleted suffix on an inactive record', 'Acme', { DisplayName: 'Acme (deleted)', Active: false }, true],
     ['the deleted suffix on an active record', 'Acme', { DisplayName: 'Acme (deleted)', Active: true }, false],
+    ['the deleted suffix with no Active', 'Acme', { DisplayName: 'Acme (deleted)' }, false],
     ['a longer name', 'Acme', { DisplayName: 'Acme Co' }, false],
     ['a shorter name', 'Acme Co', { DisplayName: 'Acme' }, false],
     ['a stored name that is no string', 'Acme', { DisplayName: 7 }, false],
@@ -115,6 +118,14 @@ describe('totals', () => {
     expect(matches('Deposit', lines(5), storedOf(lines(5.01)))).toBe(true);
     expect(matches('Deposit', lines(5), storedOf(lines(5.02)))).toBe(false);
   });
+  it('a Transfer has one cent', () => {
+    expect(matches('Transfer', bodyOf('Transfer'), storedOf(bodyOf('Transfer'), { Amount: 300.01 }))).toBe(true);
+    expect(matches('Transfer', bodyOf('Transfer'), storedOf(bodyOf('Transfer'), { Amount: 300.02 }))).toBe(false);
+  });
+  it('large totals are compared in whole cents', () => {
+    expect(matches('Deposit', lines(100_000_000), storedOf(lines(100_000_000.01)))).toBe(true);
+    expect(matches('Deposit', lines(100_000_000), storedOf(lines(100_000_000.02)))).toBe(false);
+  });
   it('a stored total that is no number is no match', () => {
     expect(matches('Deposit', lines(5), storedOf(lines(5), { Line: [{ Amount: '5', DepositLineDetail: { AccountRef: { value: '40' } } }] }))).toBe(false);
     expect(matches('Transfer', bodyOf('Transfer'), storedOf(bodyOf('Transfer'), { Amount: '300' }))).toBe(false);
@@ -130,8 +141,14 @@ describe('too few to identify a record (null)', () => {
     ['a money body without TxnDate', 'Deposit', { DepositToAccountRef: { value: '35' }, Line: [{ Amount: 5, DepositLineDetail: { AccountRef: { value: '40' } } }] }],
     ['a line Amount that is text', 'Deposit', { TxnDate: '2026-12-10', DepositToAccountRef: { value: '35' }, Line: [{ Amount: '5', DepositLineDetail: { AccountRef: { value: '40' } } }] }],
     ['no lines and no total', 'JournalEntry', { TxnDate: '2026-12-10' }],
+    ['an empty Line beside a header account', 'Purchase', { TxnDate: '2026-12-10', AccountRef: { value: '36' }, Line: [] }],
+    ['a line Amount that is Infinity', 'Deposit', { TxnDate: '2026-12-10', DepositToAccountRef: { value: '35' }, Line: [{ Amount: Infinity, DepositLineDetail: {} }] }],
+    ['a line Amount that is NaN', 'Deposit', { TxnDate: '2026-12-10', DepositToAccountRef: { value: '35' }, Line: [{ Amount: NaN, DepositLineDetail: {} }] }],
     ['a Bill with no vendor and item lines only', 'Bill', { TxnDate: '2026-12-10', Line: [{ DetailType: 'ItemBasedExpenseLineDetail', Amount: 5, ItemBasedExpenseLineDetail: { ItemRef: { value: '1' } } }] }],
-    ['an entity no one writes', 'Invoice', { TxnDate: '2026-12-10', Line: [] }],
+    ['an entity no one writes', 'Invoice', { TxnDate: '2026-12-10', Line: [{ Amount: 5, SalesItemLineDetail: { AccountRef: { value: '40' } } }] }],
+    ...['', '2026-12-10Z', '2026-12-10-05:00', '2026/12/10', '2026-12-10T00:00:00', ' 2026-12-10', '2026-12-1', 20261210].map(
+      (TxnDate): [string, string, Rec] => [`a TxnDate of ${JSON.stringify(TxnDate)}, which may be stored otherwise`, 'Deposit', { TxnDate, DepositToAccountRef: { value: '35' }, Line: [{ Amount: 5, DepositLineDetail: {} }] }],
+    ),
   ])('%s', (_name, entity, body) => {
     expect(identityOf(entity, body)).toBeNull();
   });

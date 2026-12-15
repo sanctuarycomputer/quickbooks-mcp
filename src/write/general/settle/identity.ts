@@ -23,6 +23,10 @@ const HEADERS: readonly (readonly string[])[] = Object.freeze([
   ["DepositToAccountRef"],
 ]);
 const DELETED = " (deleted)";
+/** The one date form QuickBooks stores: another the body sent might be stored otherwise, so it identifies nothing. */
+const DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+/** An amount in whole cents, so a large total compares exactly. */
+const cents = (amount: number): number => Math.round(amount * 100);
 
 /** A name as it is matched: trimmed, each run of white space one space, in lower case. */
 const fold = (name: string): string => name.trim().replace(/\s+/g, " ").toLowerCase();
@@ -57,7 +61,7 @@ export function identityOf(entity: string, after: Rec): Identity | null {
   if (!MONEY.includes(entity)) return null;
   const date = after.TxnDate;
   const total = totalOf(entity, after);
-  if (typeof date !== "string" || date === "" || total === undefined) return null;
+  if (typeof date !== "string" || !DATE.test(date) || total === undefined) return null;
   const payeeField = own(PAYEE, entity);
   const payeeId = payeeField === undefined ? "" : refKey(after[payeeField]);
   const payee = payeeField === undefined || payeeId === "" ? null : { field: payeeField, id: payeeId };
@@ -88,7 +92,7 @@ export function isMatch(identity: Identity, entity: string, stored: Rec): boolea
     return held === identity.name || (stored.Active === false && held === identity.name + DELETED);
   }
   const total = totalOf(entity, stored);
-  if (stored.TxnDate !== identity.date || total === undefined || Math.abs(total - identity.total) > 0.01 * identity.cents + 1e-9) return false;
+  if (stored.TxnDate !== identity.date || total === undefined || Math.abs(cents(total) - cents(identity.total)) > identity.cents) return false;
   if (identity.payee !== null && refKey(stored[identity.payee.field]) !== identity.payee.id) return false;
   if (!Object.entries(identity.headers).every(([path, id]) => refKey(at(stored, path.split("."))) === id)) return false;
   return within(identity.lines, lineAccounts(stored));
