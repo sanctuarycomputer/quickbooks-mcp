@@ -120,11 +120,12 @@ async function settleMadeOne(attempt: GeneralAttempt, { company, door, wall, ent
  * The guard's query limit, met in a create's query, is thrown on.
  */
 export async function settleOne(attempt: GeneralAttempt, ctx: SettleContext): Promise<Switches | null> {
+  const { company, door, turnOffBoth } = ctx;
   const outcome = MADE_OPS.includes(attempt.intent.op) ? await settleMadeOne(attempt, ctx) : await settleChanged(attempt, ctx);
   if (outcome === null) return null;
-  const switches = outcome.result === "sent-diff" ? await ctx.turnOffBoth() : null;
+  const switches = outcome.result === "sent-diff" ? await turnOffBoth() : null;
   // Not recorded, it stays pending for a later settle.
-  await askOutcome(ctx.door, ctx.company, attempt.intent.key, outcome);
+  await askOutcome(door, company, attempt.intent.key, outcome);
   return switches;
 }
 
