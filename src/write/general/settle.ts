@@ -75,6 +75,8 @@ function relaxed({ fields, after }: GeneralAttempt["intent"], record: Record<str
 
 const MADE_OPS: readonly string[] = ["create", "reverse"];
 const OLD_MS = 10 * 60_000;
+/** Whether an attempt has waited long enough to be settled: a send still on its way could land before that. */
+export const isOld = ({ intent }: GeneralAttempt, wall: () => number): boolean => wall() - Date.parse(intent.at) >= OLD_MS;
 
 export type SettleContext = {
   company: string;
@@ -142,7 +144,7 @@ export async function settlePending(ctx: SettleContext): Promise<({ ok: true } &
   let limited = false;
   for (const attempt of pending.intents) {
     const made = MADE_OPS.includes(attempt.intent.op);
-    if ((made && limited) || wall() - Date.parse(attempt.intent.at) < OLD_MS) continue;
+    if ((made && limited) || !isOld(attempt, wall)) continue;
     let settled: Switches | null;
     try {
       settled = await settleOne(attempt, ctx);
