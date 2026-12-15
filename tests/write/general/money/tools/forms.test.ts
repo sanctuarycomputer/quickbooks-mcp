@@ -44,7 +44,8 @@ describe('an update (C2.1)', () => {
     const expense = (Amount: number, value: string) => ({ DetailType: 'AccountBasedExpenseLineDetail', Amount, AccountBasedExpenseLineDetail: { AccountRef: { value } } });
     const whole = moneyWorld(rig, 'purchase-update-line', { Line: [expense(2, '84'), expense(40, '77')] });
     expect(resultOf(await whole.call())).toBe('sent');
-    expect(whole.bodies().at(-1)).toStrictEqual({ ...stored(whole.g, 'purchase/6101'), sparse: false, Line: [expense(2, '84'), expense(40, '77')] });
+    expect(whole.bodies()).toHaveLength(2);
+    expect(whole.bodies()[1]).toStrictEqual({ ...stored(whole.g, 'purchase/6101'), sparse: false, Line: [expense(2, '84'), expense(40, '77')] });
   });
 });
 

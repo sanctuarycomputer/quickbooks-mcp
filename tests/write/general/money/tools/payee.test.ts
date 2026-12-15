@@ -40,9 +40,13 @@ describe('a payee QuickBooks has not (C2.4)', () => {
   const MISSING = { EntityRef: { value: '5999', type: 'Vendor' } };
   it.each(['purchase-create', 'purchase-update'])('%s is write:not-found, with nothing sent', async (name) => {
     const { g, call, bodies } = moneyWorld(rig, name, MISSING);
+    // What the receipt command had been asked when the payee was read: every rule's ask, undone's on an update, came first.
+    let askedBefore: string[] = [];
+    g.set({ onGet: (path) => void (path === 'vendor/5999' && (askedBefore = g.cmds())) });
     expect(reasonOf(await call())).toBe('reason: write:not-found');
     expect(g.gets().at(-1)).toBe('vendor/5999');
-    expect(g.cmds()).toEqual(name === 'purchase-update' ? ['pending', 'undone'] : ['pending']);
+    const asked = name === 'purchase-update' ? ['pending', 'undone'] : ['pending'];
+    expect([askedBefore, g.cmds()]).toEqual([asked, asked]);
     expect(bodies()).toEqual([]);
   });
   it('is not looked for when the record has moved on: stale', async () => {

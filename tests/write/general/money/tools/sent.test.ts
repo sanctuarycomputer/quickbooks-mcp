@@ -50,7 +50,8 @@ describe('each of the fourteen money calls (C1.3)', () => {
   });
 });
 
-/** A refusal's header block is the fixture's; the text under it is free (contract §6), and the server's own. */
+/** A refusal's header block is the fixture's; the text under it is free (contract §5 Errors, §23), and the server's own: 433's D4 compares
+ * these five by their header block too. Here the whole text is also held to the server's own words. */
 const block = (result: Result): string => textOf(result).split('\n\n')[0];
 type Refusal = { fixture: string; call: string; set?: (g: ReturnType<typeof moneyWorld>['g']) => void; text: string };
 const stackBill = { Id: '9001', DocNumber: 'Stacks_1', VendorRef: { value: '5102' }, Balance: 10 };

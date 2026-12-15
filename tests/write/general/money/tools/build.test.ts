@@ -105,6 +105,8 @@ describe('the payee (C2.3, C2.4, C2.8, C2.9)', () => {
     ['a journal payee with no reference', 'JournalEntry', { Line: [{ JournalEntryLineDetail: { Entity: { Type: 'Vendor' } } }] }],
     ['an id that is no number', 'Purchase', { EntityRef: { value: '51/../x?y', type: 'Vendor' } }],
     ['an empty id', 'Purchase', { EntityRef: { value: '', type: 'Customer' } }],
+    ['an id that is a number', 'Purchase', { EntityRef: { value: 5101, type: 'Vendor' } }],
+    ['a journal payee whose id is a number', 'JournalEntry', { Line: [payeeLine('5101', 'Vendor'), { JournalEntryLineDetail: { Entity: { EntityRef: { value: 7 }, Type: 'Vendor' } } }] }],
     ['a Purchase payee that is no object', 'Purchase', { EntityRef: '5101' }],
     ['a null Purchase payee', 'Purchase', { EntityRef: null }],
     ['a journal payee that is no object', 'JournalEntry', { Line: [{ JournalEntryLineDetail: { Entity: '5101' } }] }],
