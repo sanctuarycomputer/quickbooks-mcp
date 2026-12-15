@@ -148,6 +148,14 @@ describe('the switches, the sweep and the rules (A2.3)', () => {
     expect(g.cmds()).not.toContain('intent');
     expect(rig.posts()).toEqual([]);
   });
+
+  it('a reversal is judged as one, not as a create: with no date it is write:closed, where a create would take today’s', async () => {
+    const { TxnDate: _date, ...undated } = KINDS.reverse.plan.fields;
+    const { g, run } = undoing(rig, 'reverse', {}, { plan: giving(undated, 'JournalEntry') });
+    expect(reasonOf(await run())).toBe('reason: write:closed');
+    expect(g.intents()).toEqual([]);
+    expect(rig.posts()).toEqual([]);
+  });
 });
 
 describe('the cap is never an undo’s (A2.4)', () => {
