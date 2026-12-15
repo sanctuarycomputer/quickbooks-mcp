@@ -2,21 +2,21 @@
 // (spec A3.4, from 445's final FC2): it is judged with a stack, so no depth can overflow the walk.
 import { describe, expect, it, jest } from '@jest/globals';
 import { isSound, tooDeep } from '../../../../src/write/general/settle/depth.js';
-import { generalCall, generalWorld, intentOk, writeRig } from '../../write-rig.js';
+import { generalCall, generalWorld, intentOk, STAMP_NOW, writeRig } from '../../write-rig.js';
 import { generalVector } from '../receipt-rig.js';
 
 jest.setTimeout(30000);
 const rig = writeRig();
 
 /** A value `depth` objects and arrays deep, the outermost the first, as the command's `shallow` counts. */
-function nested(depth: number, kind: 'array' | 'object' | 'mixed' = 'array'): unknown {
+function nested(depth: number, kind: 'array' | 'object' | 'mixed' | 'mixed-other' = 'array'): unknown {
   let value: unknown = 1;
-  for (let i = 0; i < depth; i++) value = kind === 'array' || (kind === 'mixed' && i % 2 === 0) ? [value] : { a: value };
+  for (let i = 0; i < depth; i++) value = kind === 'array' || (kind === 'mixed' && i % 2 === 0) || (kind === 'mixed-other' && i % 2 === 1) ? [value] : { a: value };
   return value;
 }
 
 describe('tooDeep', () => {
-  it.each(['array', 'object', 'mixed'] as const)('%s: 100 levels are taken, 101 are not', (kind) => {
+  it.each(['array', 'object', 'mixed', 'mixed-other'] as const)('%s: 100 levels are taken, 101 are not', (kind) => {
     expect(tooDeep(nested(100, kind))).toBe(false);
     expect(tooDeep(nested(101, kind))).toBe(true);
   });
@@ -33,6 +33,11 @@ describe('tooDeep', () => {
     expect(tooDeep({ a: 1, b: [2], c: { d: nested(99) } })).toBe(true);
     expect(tooDeep({ a: 1, b: [2], c: { d: nested(98) } })).toBe(false);
   });
+  it('a deep branch first or in the middle is found (T2-3)', () => {
+    expect(tooDeep({ c: { d: nested(99) }, a: 1, b: [2] })).toBe(true);
+    expect(tooDeep([1, nested(100), 2])).toBe(true);
+    expect(tooDeep([1, nested(99), 2])).toBe(false);
+  });
 });
 
 describe('isSound', () => {
@@ -47,21 +52,40 @@ describe('isSound', () => {
 describe('a pending line nested too deep (A3.4)', () => {
   const [old] = generalVector('pending-ok.json').answer.intents;
   const next = generalCall('class-create').params;
-  const listing = (depth: number) => ({ answer: { ok: true, intents: [{ ...old, intent: { ...old.intent, before: { EntityRef: nested(depth) } } }] } });
+  /** The vector's line, made 20 minutes old so a settle would read it (T2-1), with its own `n`. */
+  const line = (n: number, depth: number) => ({
+    ...old,
+    intent: { ...old.intent, n, key: old.intent.key.replace(/:[0-9]+$/, `:${n}`), at: new Date(STAMP_NOW - 20 * 60_000).toISOString(), before: depth === 0 ? old.intent.before : { EntityRef: nested(depth) } },
+  });
+  const listing = (...lines: unknown[]) => ({ answer: { ok: true, intents: lines } });
+  const FAILED = "reason: write:receipt-failed\n\nThe receipt command couldn't list pending writes; nothing was sent.";
 
-  it('101 levels: write:receipt-failed, nothing read and nothing else asked', async () => {
-    const g = generalWorld(rig, { pending: [listing(100)], intent: [intentOk(next)] });
+  it.each<[string, unknown[]]>([
+    ['one line 101 deep', [line(1, 100)]],
+    ['a sound line, then a deep one (T2-2)', [line(1, 0), line(2, 100)]],
+    ['a deep line, then a sound one (T2-2)', [line(1, 100), line(2, 0)]],
+  ])('%s: write:receipt-failed, nothing read and nothing else asked', async (_name, lines) => {
+    const g = generalWorld(rig, { pending: [listing(...lines)], intent: [intentOk(next)] });
     g.stores();
     const result = await g.call(next);
-    expect(result.content[0].text).toBe("reason: write:receipt-failed\n\nThe receipt command couldn't list pending writes; nothing was sent.");
+    expect(result.content[0].text).toBe(FAILED);
     expect([g.gets(), g.cmds(), rig.posts()]).toEqual([[], ['pending'], []]);
   });
 
-  it('100 levels: the call goes on and sends its own write', async () => {
-    const g = generalWorld(rig, { pending: [listing(99)], intent: [intentOk(next)] });
+  it('100 levels, an old line: it is read and its outcome asked', async () => {
+    const g = generalWorld(rig, { pending: [listing(line(1, 99))], intent: [intentOk(next)] });
     g.stores();
     await g.call(next);
-    expect(g.cmds()).toContain('intent');
+    expect(g.gets()).toContain(`${old.intent.entity.toLowerCase()}/${old.intent.id}`);
+    expect(g.cmds().slice(0, 2)).toEqual(['pending', 'outcome']);
+  });
+
+  it('100 levels, a fresh line: the call goes on and sends its own write', async () => {
+    const fresh = { ...old, intent: { ...old.intent, before: { EntityRef: nested(99) } } };
+    const g = generalWorld(rig, { pending: [listing(fresh)], intent: [intentOk(next)] });
+    g.stores();
+    await g.call(next);
+    expect(g.cmds()).toEqual(['pending', 'intent', 'outcome']);
     expect(rig.posts()).toHaveLength(1);
   });
 });
