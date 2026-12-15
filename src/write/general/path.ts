@@ -76,25 +76,36 @@ export function asJson(fields: Rec): Rec {
   );
 }
 
-/** Whether a symbol is anywhere in `fields`, to any depth, but a top-level clear of a name in `cleared`. Walked with a stack. */
+/** Whether a symbol is anywhere in `fields`, to any depth, but a top-level clear of a name in `cleared`. Walked with a stack, each object once, so one that holds itself ends. */
 function strays(fields: Rec, cleared: readonly string[]): boolean {
   const stack: unknown[] = Object.entries(fields).flatMap(([name, value]) => (value === CLEAR && cleared.includes(name) ? [] : [value]));
-  for (let next = stack.pop(); next !== undefined || stack.length > 0; next = stack.pop()) {
+  const seen = new Set<object>();
+  while (stack.length > 0) {
+    const next = stack.pop();
     if (typeof next === "symbol") return true;
-    if (next !== null && typeof next === "object") stack.push(...Object.values(next));
+    if (next === null || typeof next !== "object" || seen.has(next)) continue;
+    seen.add(next);
+    for (const value of Object.values(next)) stack.push(value);
   }
   return false;
 }
+
 const MAX_FIELDS = 100;
 const INCLUDE = canonicalJson({ include: "donotupdateaccountontxns" });
 /**
  * Step 7's checks of what a build step answered, before anything rests on it: a break of its own rules is fork-error. A symbol is read on
  * the answer as given, which JSON would drop: only a top-level clear of each name in `cleared`, which an undo's plan cleared, is taken, and
- * each of those must be one. The rest is read after the round trip, so a top-level undefined alone still leaves a create nothing to make.
+ * each of those must be one. An answer JSON refuses, as one that holds itself, is fork-error too. The rest is read after the round trip, so a top-level undefined alone still leaves a create nothing to make.
  */
 export function checkBuilt(def: GeneralEntityDef, op: "create" | "update", { fields: raw, query }: Extract<BuildAnswer, { ok: true }>, cleared: readonly string[] = []): Refusal | null {
-  if (strays(raw, cleared) || !cleared.every((name) => own(raw, name) === CLEAR)) return FORK_ERROR;
-  const fields = asJson(raw);
+  let fields: Rec;
+  try {
+    if (strays(raw, cleared)) return FORK_ERROR;
+    fields = asJson(raw);
+  } catch {
+    return FORK_ERROR;
+  }
+  if (!cleared.every((name) => own(fields, name) === CLEAR)) return FORK_ERROR;
   const names = Object.keys(fields);
   const asked = canonicalJson(query) === (def.entity === "Item" && op === "update" ? INCLUDE : "{}");
   const declared = declaredFields(def);

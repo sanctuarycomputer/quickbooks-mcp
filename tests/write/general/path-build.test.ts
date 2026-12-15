@@ -236,7 +236,11 @@ describe('checkBuilt and a clear (444 "How a clear travels")', () => {
   it.each<[string, Rec, string[]]>([
     ['a clear nested in an object', { BillAddr: { Line1: CLEAR } }, []],
     ['a clear in a list', { BillAddr: { Lines: [1, CLEAR] } }, []],
-    ['a symbol that is no clear', { CompanyName: Symbol('x') }, ['CompanyName']],
+    ['a symbol that is no clear', { CompanyName: Symbol('x') }, []],
+    ['a symbol ahead of an undefined in a list', { BillAddr: [Symbol('x'), undefined] }, []],
+    ['a symbol ahead of an undefined field', { CompanyName: Symbol('x'), DisplayName: undefined }, []],
+    ['a BigInt, which JSON refuses', { CompanyName: BigInt(1) }, []],
+    ['a clear JSON would not carry', Object.defineProperty({ DisplayName: 'A' }, 'CompanyName', { value: CLEAR }), ['CompanyName']],
     ['a clear of a name not cleared', { CompanyName: CLEAR }, []],
     ['a clear of a name not cleared, beside one that is', { CompanyName: CLEAR, PrintOnCheckName: CLEAR }, ['PrintOnCheckName']],
     ['a cleared name answered with a value', { CompanyName: 'A' }, ['CompanyName']],
@@ -255,4 +259,29 @@ describe('checkBuilt and a clear (444 "How a clear travels")', () => {
     for (let i = 0; i < 100_000; i++) deep = i % 2 === 0 ? [deep] : { a: deep };
     expect(check({ BillAddr: deep as Rec })).toEqual(FORK);
   });
+
+  it('an answer that holds itself is fork-error, and the walk ends (T4-1)', () => {
+    const addr: Rec = { Line1: 'A' };
+    addr.self = addr;
+    expect(check({ BillAddr: addr })).toEqual(FORK);
+  });
+
+  it('a part held many times over is walked once (T4-1)', () => {
+    let part: unknown = { Line1: 'A' };
+    for (let i = 0; i < 60; i++) part = [part, part];
+    // The walk takes the last field first, so it meets the symbol only after the whole part.
+    expect(check({ CompanyName: Symbol('x'), BillAddr: part as Rec })).toEqual(FORK);
+  });
+
+  it('a list of 300,000 is walked without overflowing (T4-3)', () => {
+    expect(check({ BillAddr: Array.from({ length: 300_000 }, () => 1) })).toBeNull();
+  });
+});
+
+it('a step that answers a part holding itself: the call ends fork-error, no intent asked (T4-1)', async () => {
+  const addr: Rec = { Line1: 'A' };
+  addr.self = addr;
+  const { g, result } = await built('vendor-create', answering({ fields: { DisplayName: 'A', BillAddr: addr } }));
+  expect(reasonOf(result)).toBe('reason: fork-error');
+  expect(g.cmds()).not.toContain('intent');
 });
