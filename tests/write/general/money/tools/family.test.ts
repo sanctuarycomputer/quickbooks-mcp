@@ -27,5 +27,7 @@ describe('the money family (C1.1)', () => {
       stepFields: [],
     });
     expect(def.build).toBeInstanceOf(Function);
+    const { compare } = def;
+    expect([def, def.createRequired, def.stepFields, compare, compare.derived, compare.filled, compare.moves].every(Object.isFrozen)).toBe(true);
   });
 });

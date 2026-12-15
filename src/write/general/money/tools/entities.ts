@@ -21,8 +21,12 @@ import {
   vendorCreditLines,
 } from "./shapes.js";
 
-const money = (entity: string, fields: z.ZodRawShape, rest: Pick<GeneralEntityDef, "createRequired" | "updateForm" | "compare">): GeneralEntityDef =>
-  Object.freeze({ entity, family: "money", schema: z.strictObject({ entity: z.enum([entity]), ...fields }), ...rest, stepFields: [], build: buildMoney(entity) });
+/** One entity, frozen with its lists: every call reads the same ones. */
+function money(entity: string, fields: z.ZodRawShape, { createRequired, updateForm, compare }: Pick<GeneralEntityDef, "createRequired" | "updateForm" | "compare">): GeneralEntityDef {
+  for (const held of [createRequired, compare.derived, compare.filled, compare.moves, compare]) Object.freeze(held);
+  const schema = z.strictObject({ entity: z.enum([entity]), ...fields });
+  return Object.freeze({ entity, family: "money", schema, createRequired, updateForm, compare, stepFields: Object.freeze([]), build: buildMoney(entity) });
+}
 
 export const purchase = money(
   "Purchase",
