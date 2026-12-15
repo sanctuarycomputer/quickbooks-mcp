@@ -1,14 +1,14 @@
-<!-- Changed by Sanctuary Computer (quickbooks-mcp-285, quickbooks-mcp-286, quickbooks-mcp-293, quickbooks-mcp-294, quickbooks-mcp-298, quickbooks-mcp-433): describes the read-only fork and its write mode. -->
+<!-- Changed by Sanctuary Computer (quickbooks-mcp-285, quickbooks-mcp-286, quickbooks-mcp-293, quickbooks-mcp-294, quickbooks-mcp-298, quickbooks-mcp-433, quickbooks-mcp-435): describes the read-only fork and its write mode. -->
 # QuickBooks Online MCP Server
 
 ## This fork
 
 This is Sanctuary Computer's fork of the QuickBooks Online MCP server. It starts as a read-only server, and with `QBO_MODE=write` as a write server (see [Write mode](#write-mode)).
 
-- By default it is read only. It registers 31 read tools (listed under [Available Tools](#available-tools)) and `qbo_companies`. Nothing else is registered: no create, update or delete tools. Write mode registers five tools instead: the three write tools (`qbo_categorize_purchase`, `qbo_categorize_bill` and `qbo_undo_change`), `qbo_write_check` (the pre-send rules run on the newest expense, nothing sent) and `qbo_companies`; and it will register `qbo_write` once an entity is built for it (see [The general write tool](#the-general-write-tool)).
+- By default it is read only. It registers 31 read tools (listed under [Available Tools](#available-tools)) and `qbo_companies`. Nothing else is registered: no create, update or delete tools. Write mode registers six tools instead: the three write tools (`qbo_categorize_purchase`, `qbo_categorize_bill` and `qbo_undo_change`), `qbo_write_check` (the pre-send rules run on the newest expense, nothing sent), `qbo_companies`, and `qbo_write`, which creates and updates money records and answers `write:disabled` until both switch files are there (see [The general write tool](#the-general-write-tool)).
 - There is no sign-in in this fork, and it never holds or stores a QuickBooks refresh token, client id or client secret. It gets an access token for the company a call names from Stacks, and keeps it in memory until 5 minutes before it expires (see [Configuration](#configuration) and [How a call works](#how-a-call-works)).
 - Every read tool takes a required `company`. `qbo_companies` lists the company keys and names you can pass.
-- Files this fork changed carry a "Changed by Sanctuary Computer (quickbooks-mcp-NNN)" notice, and files it added a "Sanctuary Computer (quickbooks-mcp-NNN)" one, where NNN is the ticket that made the change (285, 286, 291, 293, 294, 298, 432, 433, 442, 445 or 446), where the format allows a comment (source, tests, `jest.config.js`, the docs and `.env.example`); `package.json` and `package-lock.json` can't hold one, and the fork's pull request lists their changes. Deleted files are listed there too.
+- Files this fork changed carry a "Changed by Sanctuary Computer (quickbooks-mcp-NNN)" notice, and files it added a "Sanctuary Computer (quickbooks-mcp-NNN)" one, where NNN is the ticket that made the change (285, 286, 291, 293, 294, 298, 432, 433, 435, 442, 445 or 446), where the format allows a comment (source, tests, `jest.config.js`, the docs and `.env.example`); `package.json` and `package-lock.json` can't hold one, and the fork's pull request lists their changes. Deleted files are listed there too.
 - Licence mismatch: `LICENSE` holds the Apache-2.0 text (with "January 2025" typed for "January 2004" and a filled-in "Copyright 2025 Intuit, Inc."), while `package.json` says MIT. This fork leaves both as they are. See the ticket 283 fork review.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the start check, the token client and the guard work.
@@ -127,7 +127,7 @@ In read mode the server registers these 31 read tools and `qbo_companies`, and n
 
 ## Write mode
 
-With `QBO_MODE=write` the server is the write server. It registers five tools and no read tool: `qbo_categorize_purchase`, `qbo_categorize_bill`, `qbo_undo_change`, `qbo_write_check` and `qbo_companies`. A sixth, `qbo_write`, joins them once an entity is built for it; none is yet (see [The general write tool](#the-general-write-tool)). The first three change books (see [The three write tools](#the-three-write-tools)). `qbo_write_check` is the daily check's write part (contract §19): it settles up to five of categorize's unanswered sends (never `qbo_write`'s) from the receipt command's `pending` (unless `params.settle` is `false`), reads the preferences, picks the newest expense that could be categorized (the 20 newest Purchases, else the 20 newest Bills), runs the pre-send rules in their `dry` mode (no line is named, so no `size` or `noop`) on a fresh copy and the guard's dry decision on the body it would send, then asks the receipt command's `ping` and reads the sweep stamp and the switch file. It sends no update, registers no capability and asks for no intent or lookup; its answer is `ok` (with `note: no-expense` when nothing could be picked) or the first failing row's reason, and every answer lists the attempts it settled. The write server needs the five keys above and four more, and refuses to start without them. The read server loads nothing under `src/write` and ignores these keys. `.env.example` lists them, commented out. The rules for the words below are contract 1.2 §13 to §20, and for `qbo_write` contract 1.4 §22 to §28 (`docs/contracts/quickbooks.md` in Stacksbot).
+With `QBO_MODE=write` the server is the write server. It registers six tools and no read tool: `qbo_categorize_purchase`, `qbo_categorize_bill`, `qbo_undo_change`, `qbo_write_check`, `qbo_companies` and `qbo_write`, which writes the seven money records and answers `write:disabled` until both switch files are there (see [The general write tool](#the-general-write-tool)). The first three change books (see [The three write tools](#the-three-write-tools)). `qbo_write_check` is the daily check's write part (contract §19): it settles up to five of categorize's unanswered sends (never `qbo_write`'s) from the receipt command's `pending` (unless `params.settle` is `false`), reads the preferences, picks the newest expense that could be categorized (the 20 newest Purchases, else the 20 newest Bills), runs the pre-send rules in their `dry` mode (no line is named, so no `size` or `noop`) on a fresh copy and the guard's dry decision on the body it would send, then asks the receipt command's `ping` and reads the sweep stamp and the switch file. It sends no update, registers no capability and asks for no intent or lookup; its answer is `ok` (with `note: no-expense` when nothing could be picked) or the first failing row's reason, and every answer lists the attempts it settled. The write server needs the five keys above and four more, and refuses to start without them. The read server loads nothing under `src/write` and ignores these keys. `.env.example` lists them, commented out. The rules for the words below are contract 1.2 §13 to §20, and for `qbo_write` contract 1.4 §22 to §28 (`docs/contracts/quickbooks.md` in Stacksbot).
 
 | Key | Required in write mode | What it is |
 |-----|------------------------|------------|
@@ -169,12 +169,12 @@ From the send on, every result carries `receipt:` with the attempt key, and reco
 
 `qbo_write` creates one QuickBooks record, or updates one by its id and SyncToken (contract 1.4 §22 to §28). It takes a required `company` and `params` `{ op, id?, sync_token?, reason, record }`: `op` is `create` or `update`, an update needs `id` and `sync_token` and a create takes neither, and `record` is `{ entity, ...fields }` with only the fields that entity lists.
 
-**It is registered only when an entity is built for it, and none is yet.** The entities and the undo tools are kept in three files, each of which also writes its names out, so a start refuses one that arrives or leaves unnoticed:
+**It is registered because entities are built for it: the seven money records, and no list record yet.** The entities and the undo tools are kept in three files, each of which also writes its names out, so a start refuses one that arrives or leaves unnoticed:
 
 | File | What it holds |
 |------|---------------|
 | `src/write/general/list/index.ts` | Vendor, Customer, Account, Class and Item. Empty today. |
-| `src/write/general/money/index.ts` | Purchase, Bill, BillPayment, JournalEntry, Transfer, Deposit and VendorCredit. Empty today. |
+| `src/write/general/money/index.ts` | Purchase, Bill, BillPayment, JournalEntry, Transfer, Deposit and VendorCredit, all seven. Their build step reads a Purchase's or a journal line's payee and sends the name QuickBooks holds, sends none of the caller's names for its other references, and gives a create with no currency the home currency in a multi-currency company (a Transfer has none). |
 | `src/write/general/undo/index.ts` | The tools that undo a general write. Empty today, so nothing here undoes one yet: `qbo_undo_change` undoes categorize's changes only. |
 
 **Its switch.** `qbo_write` needs both switch files: `QBO_GENERAL_WRITE_SWITCH`'s and `QBO_WRITE_SWITCH`'s. Delete the first to stop general writes alone; delete the second to stop them and categorizing. The general switch has no say over the categorize tools, the undo or the write check.
@@ -192,7 +192,7 @@ From the send on, every result carries `receipt:` with the attempt key, and reco
 9. Both switches are looked at again (`write:disabled`), a write too large for the ledger to list is `write:size`, and the receipt command is asked for the intent (`write:cap`, or `write:already-undone` as in step 5).
 10. The write is sent, once. It is never sent again, whatever the answer, a 401 or 429 included.
 
-**After the send** every result carries `receipt:` with the attempt key. A stored record is compared with what was asked: `sent` when it is the same, else `sent-diff`, which names the fields. A Fault `5010` is `write:stale`, `6200` or `6210` is `write:closed`, and any other is `write:failed`. Anything else is `write:unknown`: **the write may have landed, so look in QuickBooks before asking for it again.** A later `qbo_write` call for the same company settles an unanswered update at its step 3. An unanswered create stays unsettled for now: no tool settles one yet, and an update behind five of them waits too.
+**After the send** every result carries `receipt:` with the attempt key. A stored record is compared with what was asked: `sent` when it is the same, else `sent-diff`, which names the fields. A Fault `5010` is `write:stale`, `6200` or `6210` is `write:closed`, and any other is `write:failed`. On a create, a Fault in a 5xx answer is `write:unknown`. Anything else is `write:unknown`: **the write may have landed, so look in QuickBooks before asking for it again.** A later `qbo_write` call for the same company settles an unanswered update at its step 3. An unanswered create stays unsettled for now: no tool settles one yet, and an update behind five of them waits too.
 
 **Two errors carry `receipt:` with nothing sent:** `fork-error`, when the server's own checks stopped the request after its intent was recorded, and a `write:receipt-failed` whose intent reached the ledger. Their receipt is an attempt that never left.
 
@@ -200,7 +200,7 @@ From the send on, every result carries `receipt:` with the attempt key, and reco
 
 ### The receipt command
 
-`QBO_WRITE_RECEIPT_CMD` is run as a child process, with no shell: the value is split on single spaces, the first word is the program. It gets one JSON request on stdin and must print one JSON object on stdout and exit 0; anything else is not ok. Its environment is only `NOTION_API_KEY`, `QBO_WRITE_LEDGER`, `PATH` and `TZ` (`NOTION_API_KEY`, `PATH` and `TZ` only when the server was started with them; never `STACKS_QBO_TOKEN`, `QBO_COMPANIES` or `HOME`). It is killed with `SIGKILL` after 20 seconds, or if it prints more than 1 MiB. Every answer is read strictly: the intent must be exactly `{ ok: true, key, n }` for this call's transaction and SyncToken, or nothing is registered or sent.
+`QBO_WRITE_RECEIPT_CMD` is run as a child process, with no shell: the value is split on single spaces, the first word is the program. It gets one JSON request on stdin and must print one JSON object on stdout and exit 0; anything else is not ok. Its environment is only `NOTION_API_KEY`, `QBO_WRITE_LEDGER`, `PATH` and `TZ` (`NOTION_API_KEY`, `PATH` and `TZ` only when the server was started with them; never `STACKS_QBO_TOKEN`, `QBO_COMPANIES` or `HOME`). It is killed with `SIGKILL` after 20 seconds, or if it prints more than 1 MiB. Every answer is read strictly: the intent must be exactly `{ ok: true, key, n }` for this call's attempt, or nothing is registered or sent.
 
 The server asks it for an **intent** before any send (what is about to be changed, the transaction's digests and the reason), and for an **outcome** after it, once for each attempt of the call. The intent comes first, always: a crash between the two leaves an intent with no outcome, which is settled later.
 
@@ -243,7 +243,7 @@ It prints `allow <rule>` or `allowed-with-capability write-update` (exit 0), or 
 
 ## How a call works
 
-This is the read server's call; the write tools' own order is under [The three write tools](#the-three-write-tools). There is no sign-in. The fork gets a short-lived access token for each company from Stacks and keeps it in memory until 5 minutes before it expires.
+This is the read server's call; the write tools' own orders are under [The three write tools](#the-three-write-tools) and, for `qbo_write`, [The general write tool](#the-general-write-tool). There is no sign-in. The fork gets a short-lived access token for each company from Stacks and keeps it in memory until 5 minutes before it expires.
 
 1. A tool call arrives with `company`.
 2. The call context starts. It holds that call's company, tokens and failure, and is not shared between calls. What is kept across calls is each company's token, realm, refusal and passed name check.
@@ -331,7 +331,7 @@ docs/
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request. A new tool must be added to the read allowlist in `src/tool-lists.ts` (or, for write mode, `WRITE_TOOLS` in `src/allowlist.ts`) to be registered, and that is a change to what the server exposes.
+Contributions are welcome! Please feel free to submit a Pull Request. A new tool must be added to the read allowlist in `src/tool-lists.ts` (or, for write mode, `WRITE_TOOLS` in `src/allowlist.ts`, or the general families under `src/write/general/`) to be registered, and that is a change to what the server exposes.
 
 ---
 

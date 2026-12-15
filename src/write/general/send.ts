@@ -1,6 +1,7 @@
 // Sanctuary Computer (quickbooks-mcp-433): the general write's one send and the reading of its answer, contract 1.4 §24 General order step 10,
 // §23 and §26 (docs/contracts/quickbooks.md in Stacksbot). Whatever comes of the send, it is never made again: one outcome is recorded, and
 // the call answers with the attempt's receipt.
+// Changed by Sanctuary Computer (quickbooks-mcp-435): a Fault in a 5xx answer to a create is no answer, so the create stays pending.
 // Changed by Sanctuary Computer (quickbooks-mcp-444): an undo's send says its own op and the receipt it undoes, and may clear a field.
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { WriteRuntime } from "../../helpers/register-tool.js";
@@ -64,6 +65,8 @@ function read({ entity: def, op, fetched, changes, body }: SendContext, answer: 
   if (answer === undefined) return UNKNOWN;
   const { status, data, intuit_tid: tid } = answer;
   if (isRecord(data) && Object.keys(data).includes("Fault")) {
+    // QuickBooks' own failure doesn't say a create wasn't stored, and no record is known to look at: it stays pending (435, d-20261215-101828870).
+    if (op === "create" && status >= 500) return { ...UNKNOWN, tid };
     const errors = prop(data.Fault, "Error");
     const code = Array.isArray(errors) ? prop(errors[0], "code") : undefined;
     if (typeof code !== "string" || !FAULT_CODE.test(code)) return { ...UNKNOWN, tid };
