@@ -160,6 +160,17 @@ describe('the query (A1.9)', () => {
     expect(await vendorAt(1, { Active: false })).toEqual(['sent']);
   });
 
+  it.each(['Vendor', 'Customer', 'Account', 'Class', 'Item'])('an inactive %s is asked for and found (T3-1)', async (entity) => {
+    const name = `${entity.toLowerCase()}-create`;
+    const attempt = unanswered(name);
+    const books = madeBooks({ [entity]: [madeRecord(bodyOf(name), '5901', pacific(-19), { Active: false })] });
+    const s = await settling(rig, [attempt], { created: [NOT_HELD], lookup: [lookupOf(attempt)], outcome: [OK] }, {}, [contractEntity(entity)]);
+    s.w.onQuery = books.onQuery as any;
+    await s.run();
+    expect(books.statements).toEqual([expect.stringMatching(new RegExp(`^select \\* from ${entity} where Active IN \\(true, false\\) and MetaData`))]);
+    expect(s.outcomes()).toEqual([readOutcome(attempt, { result: 'sent', id_after: '5901', sync_token_after: '0' })]);
+  });
+
   it('a Purchase dated months before it was made is found (Review Focus 1)', async () => {
     const body = { ...bodyOf('purchase-create'), TxnDate: '2026-06-01' };
     const purchase = unanswered('Purchase', { body });
@@ -238,6 +249,23 @@ describe('deciding nothing records nothing (A1.6)', () => {
 
   it('none left at 14 minutes: nothing', async () => {
     expect((await decide({ minutes: 14 })).s.outcomes()).toEqual([]);
+  });
+  it('none left with the clock at the window\'s close: nothing yet (T3-3)', async () => {
+    expect((await decide({ minutes: 15 })).s.outcomes()).toEqual([]);
+  });
+  it('none left a millisecond past the close: failed (T3-3)', async () => {
+    const { s, attempt } = await decide({ minutes: 15, now: STAMP_NOW + 1 });
+    expect(s.outcomes()).toEqual([readOutcome(attempt, { result: 'failed' })]);
+  });
+  it('two matches, the first held by another attempt: sent, the second (T3-2)', async () => {
+    const { s, attempt } = await decide({ records: [customer(), customer({ Id: '5203' })], created: [HELD, NOT_HELD] });
+    expect(s.created().map(({ id }) => id)).toEqual(['5202', '5203']);
+    expect(s.outcomes()).toEqual([readOutcome(attempt, { result: 'sent', id_after: '5203', sync_token_after: '0' })]);
+  });
+  it('an Id with leading zeros is asked about and recorded in its own form (T3-6)', async () => {
+    const { s, attempt } = await decide({ records: [customer({ Id: '05202' })] });
+    expect(s.created().map(({ id }) => id)).toEqual(['5202']);
+    expect(s.outcomes()).toEqual([readOutcome(attempt, { result: 'sent', id_after: '5202', sync_token_after: '0' })]);
   });
   it('none left at 16 minutes: failed', async () => {
     const { s, attempt } = await decide({ minutes: 16 });

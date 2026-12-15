@@ -59,6 +59,11 @@ it('one sent, and the undo still stands (A1.7)', async () => {
   const asked = readFileSync(log, 'utf8').split('\n').filter((line) => line !== '').map((line) => JSON.parse(line));
   const created = asked.filter(({ cmd }) => cmd === 'created');
   expect(created).toHaveLength(2);
+  // The second settler saw the record held: step 6, not an answer gone wrong, kept it from recording (T3-7).
+  expect(asked.filter(({ answered }) => answered === 'created').map(({ answer }) => answer)).toEqual([
+    { ok: true, created: false, settled_by: null },
+    { ok: true, created: true, settled_by: 'read' },
+  ]);
   const outcomes = readFileSync(ledger, 'utf8')
     .split('\n')
     .filter((line) => line !== '')

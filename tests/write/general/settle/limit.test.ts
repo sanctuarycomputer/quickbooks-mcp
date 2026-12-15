@@ -5,6 +5,7 @@ import { readFileSync } from 'fs';
 import { fakePath } from '../../../helpers/server.js';
 import { canonicalJson, sha256Hex } from '../../../../src/write/canonical.js';
 import type { GeneralAttempt } from '../../../../src/write/general-receipt.js';
+import { GuardRefusedError } from '../../../../src/http-guard.js';
 import { generalCall, generalWorld, intentOk, qboPath, STAMP_NOW, writeRig } from '../../write-rig.js';
 import { MINUTE, OK, settling, unanswered } from './settle-rig.js';
 
@@ -68,6 +69,24 @@ it('a create after the limit waits though it needs no query: no outcome for it',
   s.w.onQuery = (() => PAGE) as any;
   expect(await s.run()).toEqual({ ok: true, off: false, tail: undefined });
   expect(s.outcomes().map(({ key }) => key)).toEqual([update.intent.key]);
+  // The refused query is the settle's, never the call's (T3-4).
+  expect(s.failure()).toBeNull();
+});
+
+it('another refusal of the guard is no limit: it goes on up, and nothing is recorded (T3-5)', async () => {
+  const refused = new GuardRefusedError('general-query');
+  let reads = 0;
+  let armed = false;
+  // Thrown where the create's settle reads the clock, inside the limit's catch.
+  const s = await settling(rig, [creates[0], update], { outcome: [OK] }, {
+    wall: () => {
+      if (armed && ++reads === 2) throw refused;
+      return STAMP_NOW;
+    },
+  });
+  armed = true;
+  await expect(s.run()).rejects.toBe(refused);
+  expect(s.outcomes()).toEqual([]);
 });
 
 it('anything else thrown in a create settle goes on up, and nothing is recorded', async () => {

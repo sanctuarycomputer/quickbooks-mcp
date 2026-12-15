@@ -4,7 +4,8 @@
 // `created`, `undone` and `outcome` by home's rules, ported from Stacksbot's scripts/quickbooks/lib/general-receipts.mjs and
 // scripts/quickbooks/write-receipt.mjs at 5b4596c2a, each named below; it checks no request's shape, which the receipt door's own tests
 // do. With `hold`, the second `created` run, told by counting `created` requests in `log` under the lock, waits (up to 10 s, the lock let
-// go) until the ledger holds an outcome for `holdKey` it didn't hold when the run came, so which settler asks second is certain. Touches only its two files; no network.
+// go) until `holdKey`'s latest result is no longer null or `unknown`, so which settler asks second is certain. Each answer is logged
+// after its request, as `{ answered, answer }`. Touches only its two files; no network.
 import { appendFileSync, mkdirSync, readFileSync, rmdirSync } from "node:fs";
 
 const script = JSON.parse(readFileSync(process.argv[2], "utf8"));
@@ -101,16 +102,21 @@ async function main() {
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
   const req = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  const outcomes = () => linesOf(script.ledger).filter((l) => l.kind === "outcome" && l.key === script.holdKey).length;
-  const [place, had] = await locked(() => {
+  const settled = () => !["unknown", undefined].includes(viewOf(linesOf(script.ledger)).latest(script.holdKey)?.result);
+  const place = await locked(() => {
     const before = linesOf(script.log).filter((r) => r.cmd === "created").length;
     appendFileSync(script.log, `${JSON.stringify(req)}\n`);
-    return [before, outcomes()];
+    return before;
   });
   if (script.hold && req.cmd === "created" && place === 1) {
-    for (const until = Date.now() + 10_000; (await locked(outcomes)) === had && Date.now() < until; ) await sleep(10);
+    for (const until = Date.now() + 10_000; !(await locked(settled)) && Date.now() < until; ) await sleep(10);
   }
-  process.stdout.write(JSON.stringify(await locked(() => answer(req))));
+  const given = await locked(() => {
+    const out = answer(req);
+    appendFileSync(script.log, `${JSON.stringify({ answered: req.cmd, answer: out })}\n`);
+    return out;
+  });
+  process.stdout.write(JSON.stringify(given));
 }
 
 await main();
