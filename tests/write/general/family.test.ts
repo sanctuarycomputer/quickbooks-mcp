@@ -1,5 +1,6 @@
 // Sanctuary Computer (quickbooks-mcp-433): what a family may register, contract 1.4 §22 (docs/contracts/quickbooks.md in Stacksbot):
 // each start refusal by its message, the strict schemas the rig builds from entities.json, and the line keys read from a schema.
+// Changed by Sanctuary Computer (quickbooks-mcp-435): the money family holds its seven.
 import { describe, expect, it } from '@jest/globals';
 import { readFileSync } from 'fs';
 import { z } from 'zod';
@@ -44,11 +45,11 @@ describe('checkFamilies', () => {
 });
 
 describe('the families as they ship', () => {
-  it('are empty until 434, 435, 436, 443 and 444 fill them', () => {
+  it('list and undo are empty until 434, 436, 443 and 444 fill them; money holds its seven', () => {
     expect(list.NAMES).toEqual([]);
     expect(list.ENTITIES).toEqual([]);
-    expect(money.NAMES).toEqual([]);
-    expect(money.ENTITIES).toEqual([]);
+    expect(money.NAMES).toEqual(['Purchase', 'Bill', 'BillPayment', 'JournalEntry', 'Transfer', 'Deposit', 'VendorCredit']);
+    expect(money.ENTITIES.map(({ entity }) => entity)).toEqual(money.NAMES);
     expect(undo.TOOL_NAMES).toEqual([]);
     expect(undo.undoTools({} as never)).toEqual([]);
   });
