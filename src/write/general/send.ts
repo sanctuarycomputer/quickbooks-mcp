@@ -1,6 +1,7 @@
 // Sanctuary Computer (quickbooks-mcp-433): the general write's one send and the reading of its answer, contract 1.4 §24 General order step 10,
 // §23 and §26 (docs/contracts/quickbooks.md in Stacksbot). Whatever comes of the send, it is never made again: one outcome is recorded, and
 // the call answers with the attempt's receipt.
+// Changed by Sanctuary Computer (quickbooks-mcp-435): a Fault in a 5xx answer to a create is no answer, so the create stays pending.
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { WriteRuntime } from "../../helpers/register-tool.js";
 import { GuardRefusedError } from "../../http-guard.js";

@@ -1,4 +1,4 @@
-<!-- Changed by Sanctuary Computer (quickbooks-mcp-285, quickbooks-mcp-286, quickbooks-mcp-293, quickbooks-mcp-294, quickbooks-mcp-298, quickbooks-mcp-433): describes the read server and, with QBO_MODE=write, the write server. -->
+<!-- Changed by Sanctuary Computer (quickbooks-mcp-285, quickbooks-mcp-286, quickbooks-mcp-293, quickbooks-mcp-294, quickbooks-mcp-298, quickbooks-mcp-433, quickbooks-mcp-435): describes the read server and, with QBO_MODE=write, the write server. -->
 # Architecture Documentation
 
 This document explains the architecture, design decisions, and code patterns used in the QuickBooks Online MCP Server.

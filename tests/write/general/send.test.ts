@@ -1,5 +1,6 @@
 // Sanctuary Computer (quickbooks-mcp-433): the general write's one send and the reading of its answer, contract 1.4 §24 General order step 10,
 // General compare, §23 and §26 (docs/contracts/quickbooks.md in Stacksbot): through the started server, the guard and the stub network.
+// Changed by Sanctuary Computer (quickbooks-mcp-435): a Fault in a 5xx answer, on a create and on an update.
 import { describe, expect, it, jest } from '@jest/globals';
 import { createHash } from 'crypto';
 import { existsSync, readFileSync, rmSync } from 'fs';

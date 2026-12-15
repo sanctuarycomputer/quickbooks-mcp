@@ -1,5 +1,6 @@
 // Sanctuary Computer (quickbooks-mcp-433): the money records' (Purchase, Bill, BillPayment, JournalEntry, Transfer, Deposit, VendorCredit) family of general entities, contract 1.4 §22
-// (docs/contracts/quickbooks.md in Stacksbot). Filled by 435: `money/tools/` holds each entity's schema and their one build step.
+// (docs/contracts/quickbooks.md in Stacksbot).
+// Changed by Sanctuary Computer (quickbooks-mcp-435): filled; `money/tools/` holds each entity's schema and their one build step.
 import type { GeneralEntityDef } from "../family.js";
 import { bill, billPayment, deposit, journalEntry, purchase, transfer, vendorCredit } from "./tools/entities.js";
 

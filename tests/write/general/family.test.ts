@@ -1,5 +1,6 @@
 // Sanctuary Computer (quickbooks-mcp-433): what a family may register, contract 1.4 §22 (docs/contracts/quickbooks.md in Stacksbot):
 // each start refusal by its message, the strict schemas the rig builds from entities.json, and the line keys read from a schema.
+// Changed by Sanctuary Computer (quickbooks-mcp-435): the money family holds its seven.
 import { describe, expect, it } from '@jest/globals';
 import { readFileSync } from 'fs';
 import { z } from 'zod';
