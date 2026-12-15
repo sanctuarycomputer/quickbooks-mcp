@@ -108,6 +108,7 @@ describe('what may not be undone (A2.6)', () => {
     ['another entity for a restore', 'restore', giving({ EntityRef: CLEAR }, 'Vendor')],
     ['another entity for an inactivate', 'inactivate', giving({ Active: false }, 'Customer')],
     ['a field too many', 'restore', giving({ EntityRef: CLEAR, PrivateNote: 'n' })],
+    ['another field', 'restore', giving({ PrivateNote: 'n' })],
     ['a field too few', 'restore', giving({ PrivateNote: 'n' }), two],
     ['a field that is undefined', 'restore', giving({ EntityRef: undefined, PrivateNote: 'n' }), two],
     ['Active true for an inactivate', 'inactivate', giving({ Active: true })],
@@ -188,8 +189,8 @@ describe('a create a read settled needs its Id said back (A2.7)', () => {
     expect(u.g.cmds()).toEqual(['lookup']);
   });
 
-  it('its own: the inactivate is sent', async () => {
-    expect(await customer({ confirm_id: '5202' }).run()).toEqual(undoFixture('read-settled-sent'));
+  it.each(['5202', '05202'])('its own, as %s: the inactivate is sent', async (confirm_id) => {
+    expect(await customer({ confirm_id }).run()).toEqual(undoFixture('read-settled-sent'));
     expect(rig.posts()).toHaveLength(1);
   });
 

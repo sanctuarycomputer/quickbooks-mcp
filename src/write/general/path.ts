@@ -338,9 +338,8 @@ const isOpen = ({ result }: GeneralAttempt): boolean => result === null || resul
 function plannedEntity(op: UndoGiven["op"], { entity, fields: asked }: GeneralAttempt["intent"], { fields, entity: named = entity }: { fields: Rec; entity?: string }): string | undefined {
   if (op === "reverse") return own(REVERSED_BY, entity)?.includes(named) === true && !Object.values(fields).includes(CLEAR) ? named : undefined;
   if (named !== entity) return undefined;
-  // An undefined value is no field: JSON has none.
-  const names = Object.keys(fields).filter((name) => fields[name] !== undefined);
-  const whole = op === "inactivate" ? names.length === 1 && fields.Active === false : names.sort().join() === asked.join();
+  const names = Object.keys(fields);
+  const whole = op === "inactivate" ? names.length === 1 && fields.Active === false : names.length === asked.length && names.every((name) => asked.includes(name));
   return whole ? entity : undefined;
 }
 
@@ -394,11 +393,13 @@ async function undoSteps(company: string, { receipt, reason, confirm_id: confirm
   // Copies: the plan's answer is checked against the attempt, and its body against the record.
   const planned = await plan({ attempt: structuredClone(attempt), op, stored: structuredClone(stored), prefs: read.prefs, readById });
   if (!planned.ok) return refused(planned);
-  const def = entities.get(plannedEntity(op, intent, planned) ?? "");
+  // An undefined value is no field: JSON has none, so neither the check nor a rule may see it.
+  const fields = Object.fromEntries(Object.entries(planned.fields).filter(([, value]) => value !== undefined));
+  const def = entities.get(plannedEntity(op, intent, { ...planned, fields }) ?? "");
   if (def === undefined) return refused(FORK_ERROR);
 
   // Steps 11 to 14.
-  const act = { company, door, def, as: op, fields: canonicalRefs(planned.fields), read, reason };
+  const act = { company, door, def, as: op, fields: canonicalRefs(fields), read, reason };
   if (op !== "reverse") return carry({ ...act, id, given: stored.SyncToken as string, fetched: stored, undo: { of: receipt, confirmed, again: null } }, deps);
   const again = async (): Promise<Refusal | null> => {
     const now = await readById(path, id);

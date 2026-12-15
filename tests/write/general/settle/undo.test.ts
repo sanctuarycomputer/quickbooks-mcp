@@ -80,6 +80,13 @@ describe('each kind is sent once, under its own op (A2.1)', () => {
   });
 });
 
+it('a plan’s undefined field is none: the rules judge the record as it is sent', async () => {
+  const { def, inputs } = watched('Purchase');
+  const { run } = undoing(rig, 'restore', {}, { defs: [def], plan: giving({ EntityRef: CLEAR, TxnDate: undefined }) });
+  expect(await run()).toEqual(undoFixture('restore-sent'));
+  expect(Object.keys(inputs[0].fields)).toEqual(['EntityRef']);
+});
+
 describe('the build step (A2.2)', () => {
   it('a reversal runs the reversing entity’s, as a create, and never the original’s', async () => {
     const [original, reversing] = [watched('Purchase'), watched('JournalEntry')];
@@ -325,11 +332,39 @@ describe('what its settles find goes with the answer (Review Focus 3)', () => {
     expect(content[1]).toEqual({ type: 'text', text: `WARNING: ${STUCK}` });
   });
 
-  it('and after one the plan refuses, or that throws', async () => {
-    const u = undoing(rig, 'restore', { lookup: [found(lost), found(landed)] }, { attempt: lost, plan: async () => ({ ok: false, reason: 'write:no-reversal', detail: { case: 'linked' } }) });
+  /** Its own attempt settled with a file stuck, then a plan that ends the undo. */
+  const ended = async (plan: UndoPlan): Promise<string> => {
+    const u = undoing(rig, 'restore', { lookup: [found(lost), found(landed)] }, { attempt: lost, plan });
     u.g.edit('Purchase', { SyncToken: '6', EntityRef: { value: '5101', type: 'Vendor' }, PrivateNote: 'other' });
     await u.g.start(kit);
-    expect(textOf(await u.run())).toBe(`${textOf(undoFixture('no-reversal-linked'))} ${STUCK}`);
+    return textOf(await u.run());
+  };
+  it('and after one the plan refuses', async () => {
+    expect(await ended(async () => ({ ok: false, reason: 'write:no-reversal', detail: { case: 'linked' } }))).toBe(`${textOf(undoFixture('no-reversal-linked'))} ${STUCK}`);
+  });
+
+  it('and after one that throws', async () => {
+    const text = await ended(async () => {
+      throw new Error('a bug');
+    });
+    expect(text).toMatch(/^reason: fork-error\n/);
+    expect(text.endsWith(` ${STUCK}`)).toBe(true);
+    expect(rig.posts()).toEqual([]);
+  });
+
+  it('a file the first settle left and the second deleted isn’t told', async () => {
+    let refusals = 1;
+    const once = (async (path: string) => {
+      if (basename(path) === 'write-enabled' && refusals-- > 0) throw Object.assign(new Error('no'), { code: 'EPERM' });
+      return fs.unlink(path);
+    }) as typeof fs.unlink;
+    const other = attemptOf({ n: 2, result: 'unknown', minutes: 20, after: lost.intent.after as Rec });
+    const { g, run, files } = own({ pending: [{ answer: { ok: true, intents: [other] } }], outcome: [OK, OK, OK] });
+    await g.start({ fs: { stat: fs.stat, unlink: once } });
+    const { content } = await run();
+    expect(g.outcomes()).toMatchObject([{ key: lost.intent.key, result: 'sent-diff' }, { key: other.intent.key, result: 'sent-diff' }, { result: 'sent' }]);
+    expect(files()).toEqual([false, false]);
+    expect(content).toHaveLength(1);
   });
 
   it('another attempt’s settle tells it too', async () => {
