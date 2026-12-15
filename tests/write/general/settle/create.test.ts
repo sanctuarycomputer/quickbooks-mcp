@@ -271,6 +271,8 @@ describe('deciding nothing records nothing (A1.6)', () => {
   ])('%s: nothing recorded, both files kept', async (_name, given) => {
     const { s, answer } = await decide(given);
     expect([s.outcomes(), s.files(), answer]).toEqual([[], [true, true], { ok: true, off: false, tail: undefined }]);
+    // An Id that is no id is never asked about.
+    if (given.records?.[0].Id === 'x') expect(s.created()).toEqual([]);
   });
 
   it('a differing record, its lookup still unknown: sent-diff', async () => {

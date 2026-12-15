@@ -58,6 +58,17 @@ it('the limit leaves both creates pending, the update after them settles, and th
   expect(rig.posts().map(qboPath)).toEqual(['class']);
 });
 
+it('a create after the limit waits though it needs no query: no outcome for it', async () => {
+  const { TxnDate: _date, ...bare } = generalCall('purchase-create').params.record as Record<string, unknown>;
+  const { entity: _entity, ...body } = bare;
+  // Too bare to tell its record: settled alone it is unsettled, with no query.
+  const later = unanswered('Purchase', { body, n: 1, minutes: 35 });
+  const s = await settling(rig, [creates[0], later, update], { outcome: [OK] });
+  s.w.onQuery = (() => PAGE) as any;
+  expect(await s.run()).toEqual({ ok: true, off: false, tail: undefined });
+  expect(s.outcomes().map(({ key }) => key)).toEqual([update.intent.key]);
+});
+
 it('anything else thrown in a create settle goes on up, and nothing is recorded', async () => {
   const boom = new Error('the clock broke');
   let reads = 0;
