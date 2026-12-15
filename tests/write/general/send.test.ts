@@ -237,6 +237,8 @@ describe('a Fault in a 5xx answer (435 C3.4)', () => {
     ['bill-create', 'vendor-create'].flatMap((name): [string, number, string][] => [
       [name, 500, '6000'],
       [name, 503, '6000'],
+      [name, 502, '6000'],
+      [name, 599, '6000'],
       [name, 500, '5010'],
       [name, 500, '6200'],
     ]),
