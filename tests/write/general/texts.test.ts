@@ -1,6 +1,7 @@
 // Sanctuary Computer (quickbooks-mcp-433): the general results against contract 1.4's fixtures (docs/contracts/quickbooks.md §23 in
 // Stacksbot). An error's header block is always its fixture's, byte for byte. Its free text is too, unless the fixture names a value of its
 // own call: those are in HEADER_ONLY (spec D4).
+// Changed by Sanctuary Computer (quickbooks-mcp-444): the undo's texts, against qbo_undo_write's fixtures in the same two groups (444 A2.12).
 import { describe, expect, it } from '@jest/globals';
 import { readdirSync, readFileSync } from 'fs';
 import { generalChange, generalError, type GeneralChange } from '../../../src/write/general/texts.js';
@@ -9,7 +10,7 @@ import { fakePath } from '../../helpers/server.js';
 
 const DIR = 'general/tool-results/qbo_write';
 type Result = { content: { type: 'text'; text: string }[]; isError?: boolean };
-const result = (file: string): Result => JSON.parse(readFileSync(fakePath(`${DIR}/${file}.json`), 'utf8')) as Result;
+const result = (file: string, dir = DIR): Result => JSON.parse(readFileSync(fakePath(`${dir}/${file}.json`), 'utf8')) as Result;
 
 /** Each fixture's case of its reason; the whole text is compared. */
 const WHOLE: Record<string, string> = {
@@ -56,8 +57,8 @@ const HEADER_ONLY: Record<string, [string, string?]> = {
 };
 
 /** A fixture's header block, read back into what `generalError` is given. */
-function parts(file: string): { reason: string; head: Partial<Head>; block: string } {
-  const block = result(file).content[0].text.split('\n\n')[0];
+function parts(file: string, dir = DIR): { reason: string; head: Partial<Head>; block: string } {
+  const block = result(file, dir).content[0].text.split('\n\n')[0];
   const { reason, ...head } = Object.fromEntries(block.split('\n').map((line) => [line.slice(0, line.indexOf(': ')), line.slice(line.indexOf(': ') + 2)]));
   return { reason, head: head as Partial<Head>, block };
 }
@@ -121,6 +122,59 @@ describe('generalError', () => {
     expect(() => generalError('toString', '', {})).toThrow(new TypeError('texts: no text for toString'));
     expect(() => generalError('write:closed', 'after-send', {})).toThrow(new TypeError('texts: write:closed after-send needs code'));
     expect(() => generalError('write:masked', 'masked', {}, { code: '1' })).toThrow(new TypeError('texts: write:masked masked needs field'));
+  });
+});
+
+describe('the undo entry\'s texts (444 A2.12)', () => {
+  const UNDO = 'general/tool-results/qbo_undo_write';
+  /** Each fixture's case of its reason; the whole text is compared. */
+  const UNDO_WHOLE: Record<string, string> = {
+    'already-undone': 'undo',
+    busy: '',
+    'changed-since': '',
+    'confirm-id': '',
+    'no-reversal-bill': 'bill',
+    'no-reversal-billpayment': 'billpayment',
+    'no-reversal-customer-line': 'customer-line',
+    'no-reversal-linked': 'linked',
+    'no-reversal-narrowed': 'narrowed',
+    'no-reversal-restore-payee': 'restore-payee',
+    'no-reversal-vendorcredit': 'vendorcredit',
+    'not-sent': '',
+    'undo-of-undo': '',
+    unknown: 'undo',
+  };
+  /** A fixture whose text names a value of its own call: only its header block is compared. */
+  const UNDO_HEADER_ONLY: Record<string, string> = { 'inactivate-account-balance': '', 'read-settled-stacks-synced': '' };
+
+  it('every error fixture is in exactly one group', () => {
+    const errors = readdirSync(fakePath(UNDO))
+      .map((name) => name.replace(/\.json$/, ''))
+      .filter((file) => result(file, UNDO).isError === true);
+    expect([...Object.keys(UNDO_WHOLE), ...Object.keys(UNDO_HEADER_ONLY)].sort()).toEqual(errors.sort());
+  });
+
+  it.each(Object.entries(UNDO_WHOLE))('%s is its fixture, byte for byte', (file, kase) => {
+    const { reason, head } = parts(file, UNDO);
+    expect(generalError(reason, kase, head)).toEqual(result(file, UNDO));
+  });
+
+  it.each(Object.entries(UNDO_HEADER_ONLY))("%s has its fixture's header block", (file, kase) => {
+    const { reason, head, block } = parts(file, UNDO);
+    const answer = generalError(reason, kase, head) as Result;
+    expect([answer.isError, answer.content[0].text.split('\n\n')[0]]).toEqual([true, block]);
+  });
+
+  it.each([
+    ['write:no-reversal', '', "Stacksbot can't reverse this record; nothing was sent."],
+    ['write:changed-since', 'reversal', 'The record changed in QuickBooks while its reversal was being prepared; nothing was sent.'],
+  ])('%s %j, which no fixture shows, has its own text', (reason, kase, text) => {
+    expect((generalError(reason, kase, {}) as Result).content[0].text.split('\n\n')[1]).toBe(text);
+  });
+
+  it("qbo_write's texts of the same reasons are unchanged", () => {
+    expect((generalError('write:unknown', '', {}) as Result).content[0].text).toBe(result('unknown').content[0].text.replace(/\nreceipt: [^\n]*/, ''));
+    expect((generalError('write:already-undone', '', {}) as Result).content[0].text).toBe("reason: write:already-undone\n\nAn undo of this record's create stands; nothing was sent.");
   });
 });
 

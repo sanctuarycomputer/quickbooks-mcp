@@ -1,17 +1,24 @@
 // Sanctuary Computer (quickbooks-mcp-433): a general write's build and its intent, contract 1.4 §24 General order steps 7 to 9 and §28
 // (docs/contracts/quickbooks.md in Stacksbot): what a build step may answer, what it is given, and what the receipt command is asked.
-import { afterEach, describe, expect, it, jest } from '@jest/globals';
+// Changed by Sanctuary Computer (quickbooks-mcp-444): what a step answers goes through one JSON round trip, and checkBuilt walks it for a
+// symbol to any depth and holds an undo's clears to the names it cleared (444 spec "How a clear travels", A4.1, SB2).
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { canonicalJson, sha256Hex } from '../../../src/write/canonical.js';
 import { CLEAR } from '../../../src/write/general/compare/record.js';
 import type { BuildAnswer, BuildInput, GeneralEntityDef } from '../../../src/write/general/family.js';
-import { intentFits, intentFor, PENDING_ITEM_MAX } from '../../../src/write/general/path.js';
+import { asJson, checkBuilt, intentFits, intentFor, PENDING_ITEM_MAX } from '../../../src/write/general/path.js';
 import type { Rec } from '../../../src/write/general/rules/index.js';
-import { contractEntity, generalCall, generalWorld, writeRig } from '../write-rig.js';
+import { contractEntity, generalCall, generalWorld, intentOk, qboPath, writeRig } from '../write-rig.js';
 
 jest.setTimeout(30000);
 const rig = writeRig();
-// Each case ends at its intent, which the cap refuses where the call gets that far: the send is send.test.ts's.
-afterEach(() => expect(rig.posts()).toEqual([]));
+// Each case ends at its intent, which the cap refuses where the call gets that far: the send is send.test.ts's, but for those that set
+// `posted`.
+let posted: string[] = [];
+beforeEach(() => {
+  posted = [];
+});
+afterEach(() => expect(rig.posts().map(qboPath)).toEqual(posted));
 const reasonOf = (result: any): string => result.content[0].text.split('\n')[0];
 const textOf = (result: any): string => result.content[0].text.split('\n\n')[1];
 const INCLUDE = { include: 'donotupdateaccountontxns' };
@@ -186,5 +193,66 @@ describe('the intent (§28)', () => {
     const over = await run(room() + 1);
     expect(over.cmds).toEqual(['pending']);
     expect([reasonOf(over.result), textOf(over.result)]).toEqual(['reason: write:size', 'The receipt would be too large for the ledger to list; nothing was sent.']);
+  });
+});
+
+describe('the JSON round trip (444 A4.1, SB2)', () => {
+  it('asJson: each top-level value as JSON gives it back, one JSON has no form for left out, a clear kept as it is', () => {
+    const when = new Date('2026-12-10T00:00:00.000Z');
+    expect(asJson({ a: { b: 1, c: undefined }, d: undefined, e: [undefined, 2], f: () => 1, g: NaN, h: when, i: CLEAR, j: null })).toEqual({
+      a: { b: 1 },
+      e: [null, 2],
+      g: null,
+      h: '2026-12-10T00:00:00.000Z',
+      i: CLEAR,
+      j: null,
+    });
+  });
+
+  it('a step that answers a nested undefined: the body is sent, the record stored as sent is sent, and the intent holds no such key', async () => {
+    const params = generalCall('vendor-create').params;
+    const build = answering({ fields: { DisplayName: params.record.DisplayName, BillAddr: { Line1: 'A', Line2: undefined } } });
+    const g = generalWorld(rig, { intent: [intentOk(params)] }, [{ ...contractEntity('Vendor', build), stepFields: ['DisplayName', 'BillAddr'] }]);
+    g.stores();
+    posted = ['vendor'];
+    const result = await g.call(params);
+    expect(JSON.parse(result.content[0].text)).toMatchObject({ result: 'sent' });
+    expect(g.intents()[0].after.BillAddr).toEqual({ Line1: 'A' });
+    expect(g.outcomes()).toMatchObject([{ result: 'sent' }]);
+  });
+
+  it('a top-level undefined alone is nothing to create: write:noop', async () => {
+    const { g, result } = await built('class-create', answering({ fields: { Name: undefined } }));
+    expect(reasonOf(result)).toBe('reason: write:noop');
+    expect(g.cmds()).not.toContain('intent');
+  });
+});
+
+describe('checkBuilt and a clear (444 "How a clear travels")', () => {
+  const vendor = contractEntity('Vendor');
+  const check = (fields: Rec, cleared: readonly string[] = []) => checkBuilt(vendor, 'update', { ok: true, fields, query: {} }, cleared);
+  const FORK = { ok: false, reason: 'fork-error' };
+
+  it.each<[string, Rec, string[]]>([
+    ['a clear nested in an object', { BillAddr: { Line1: CLEAR } }, []],
+    ['a clear in a list', { BillAddr: { Lines: [1, CLEAR] } }, []],
+    ['a symbol that is no clear', { CompanyName: Symbol('x') }, ['CompanyName']],
+    ['a clear of a name not cleared', { CompanyName: CLEAR }, []],
+    ['a clear of a name not cleared, beside one that is', { CompanyName: CLEAR, PrintOnCheckName: CLEAR }, ['PrintOnCheckName']],
+    ['a cleared name answered with a value', { CompanyName: 'A' }, ['CompanyName']],
+    ['a cleared name left out', { DisplayName: 'A' }, ['CompanyName']],
+    ['a clear nested under a cleared name', { CompanyName: { a: CLEAR } }, ['CompanyName']],
+  ])('%s is fork-error', (_name, fields, cleared) => {
+    expect(check(fields, cleared)).toEqual(FORK);
+  });
+
+  it('a clear of each name cleared, and nothing else, passes', () => {
+    expect(check({ CompanyName: CLEAR, DisplayName: 'A' }, ['CompanyName'])).toBeNull();
+  });
+
+  it('a symbol 100,000 levels down is found without overflowing', () => {
+    let deep: unknown = Symbol('deep');
+    for (let i = 0; i < 100_000; i++) deep = i % 2 === 0 ? [deep] : { a: deep };
+    expect(check({ BillAddr: deep as Rec })).toEqual(FORK);
   });
 });

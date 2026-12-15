@@ -1,5 +1,7 @@
 // Sanctuary Computer (quickbooks-mcp-433): the checked general write's path, contract 1.4 §24 General order (docs/contracts/quickbooks.md in
 // Stacksbot): its steps in order, the first that refuses answering, and the send send.ts's. Nothing is sent before the receipt command has taken the intent.
+// Changed by Sanctuary Computer (quickbooks-mcp-444): what a build step answers goes through one JSON round trip (asJson), and checkBuilt
+// walks it for a symbol to any depth, an undo's clears held to the names it cleared (444 spec "How a clear travels", "The JSON round trip").
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { runInCall } from "../../clients/call-context.js";
 import type { WriteConfig } from "../../clients/config.js";
@@ -60,15 +62,43 @@ export function canonicalRefs(record: Rec): Rec {
   return fold(record, "") as Rec;
 }
 
+/**
+ * Each top-level value as JSON gives it back, a clear kept as it is; one JSON has no form for is left out. The checks, the form, the
+ * self-check, the intent and the compare all read this, so they read what is sent.
+ */
+export function asJson(fields: Rec): Rec {
+  return Object.fromEntries(
+    Object.entries(fields).flatMap(([name, value]) => {
+      if (value === CLEAR) return [[name, CLEAR]];
+      const text = JSON.stringify(value);
+      return text === undefined ? [] : [[name, JSON.parse(text)]];
+    }),
+  );
+}
+
+/** Whether a symbol is anywhere in `fields`, to any depth, but a top-level clear of a name in `cleared`. Walked with a stack. */
+function strays(fields: Rec, cleared: readonly string[]): boolean {
+  const stack: unknown[] = Object.entries(fields).flatMap(([name, value]) => (value === CLEAR && cleared.includes(name) ? [] : [value]));
+  for (let next = stack.pop(); next !== undefined || stack.length > 0; next = stack.pop()) {
+    if (typeof next === "symbol") return true;
+    if (next !== null && typeof next === "object") stack.push(...Object.values(next));
+  }
+  return false;
+}
 const MAX_FIELDS = 100;
 const INCLUDE = canonicalJson({ include: "donotupdateaccountontxns" });
-/** Step 7's checks of what a build step answered, before anything rests on it: a break of its own rules is fork-error. */
-export function checkBuilt(def: GeneralEntityDef, op: "create" | "update", { fields, query }: Extract<BuildAnswer, { ok: true }>): Refusal | null {
+/**
+ * Step 7's checks of what a build step answered, before anything rests on it: a break of its own rules is fork-error. A symbol is read on
+ * the answer as given, which JSON would drop: only a top-level clear of each name in `cleared`, which an undo's plan cleared, is taken, and
+ * each of those must be one. The rest is read after the round trip, so a top-level undefined alone still leaves a create nothing to make.
+ */
+export function checkBuilt(def: GeneralEntityDef, op: "create" | "update", { fields: raw, query }: Extract<BuildAnswer, { ok: true }>, cleared: readonly string[] = []): Refusal | null {
+  if (strays(raw, cleared) || !cleared.every((name) => own(raw, name) === CLEAR)) return FORK_ERROR;
+  const fields = asJson(raw);
   const names = Object.keys(fields);
   const asked = canonicalJson(query) === (def.entity === "Item" && op === "update" ? INCLUDE : "{}");
   const declared = declaredFields(def);
-  // A clear is a symbol: only an undo may make one.
-  const known = names.every((name) => declared.includes(name) && typeof fields[name] !== "symbol");
+  const known = names.every((name) => declared.includes(name));
   if (!asked || !known || names.length > MAX_FIELDS) return FORK_ERROR;
   return op === "create" && names.length === 0 ? { ok: false, reason: "write:noop" } : null;
 }
@@ -138,10 +168,10 @@ async function steps({ company, params, def, door }: Call, deps: PathDeps): Prom
   // Copies, so a step that writes on what it is given can't change what its body is checked against.
   const step = await def.build({ op, fields: structuredClone(fields), fetched: structuredClone(fetched), prefs: read.prefs, readById });
   if (!step.ok) return refused(step);
-  // An undefined field is none, as JSON drops it.
-  const present = Object.fromEntries(Object.entries(step.fields).filter(([, value]) => value !== undefined));
-  const broken = checkBuilt(def, op, { ...step, fields: present });
+  const broken = checkBuilt(def, op, step);
   if (broken !== null) return refused(broken);
+  // What is sent is JSON: everything after reads the step's answer as JSON gives it back.
+  const present = asJson(step.fields);
   let changes: Changes = present;
   let body = present;
   if (fetched !== null) {

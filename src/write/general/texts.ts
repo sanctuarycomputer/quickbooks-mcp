@@ -1,6 +1,7 @@
 // Sanctuary Computer (quickbooks-mcp-433): the general tools' results, contract 1.4 §23 (docs/contracts/quickbooks.md in Stacksbot): an
 // error's free text by reason and case under §14's header block, and a sent write's one `change` line. Categorize's texts stay in
 // results.ts: §23 words its own.
+// Changed by Sanctuary Computer (quickbooks-mcp-444): the undo entry's reasons and cases (contract 1.4 §27; qbo_undo_write's fixtures).
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { REASON_TEXT } from "../../helpers/tool-result.js";
 import { writeError, type Head } from "../results.js";
@@ -28,6 +29,7 @@ const TEXTS: Readonly<Record<string, Cases>> = Object.freeze({
   "write:unknown": Object.freeze({
     "": "The send had no answer; it will be settled by a later call.",
     "id-mismatch": "QuickBooks answered with another record's Id; writes are switched off; it will be settled by a later call.",
+    undo: "The attempt it names is still unknown after the settle-first; it will be settled by a later call.",
   }),
   "write:closed": Object.freeze({
     "": "The record's date is on or before the company's close date; nothing was sent.",
@@ -39,7 +41,34 @@ const TEXTS: Readonly<Record<string, Cases>> = Object.freeze({
     linked: "A linked transaction isn't one of its type; nothing was sent.",
   }),
   "write:noop": Object.freeze({ "": "Nothing would change; nothing was sent." }),
-  "write:already-undone": Object.freeze({ "": "An undo of this record's create stands; nothing was sent." }),
+  "write:already-undone": Object.freeze({
+    "": "An undo of this record's create stands; nothing was sent.",
+    undo: "Another undo of this attempt stands; nothing was sent.",
+  }),
+  // The undo entry's (444; contract 1.4 §27), word for word from qbo_undo_write's fixtures but the two no fixture shows.
+  "write:busy": Object.freeze({ "": "An update of the same record is open; nothing was sent." }),
+  "write:not-sent": Object.freeze({ "": "The receipt's latest outcome isn't sent or sent-diff; nothing was sent." }),
+  "write:undo-of-undo": Object.freeze({ "": "The receipt is an undo's: write again instead; nothing was sent." }),
+  "write:confirm-id": Object.freeze({ "": "The create was settled by a read and no matching confirm_id was given; nothing was sent." }),
+  "write:changed-since": Object.freeze({
+    "": "A changed field no longer holds the receipt's after value; nothing was sent.",
+    reversal: "The record changed in QuickBooks while its reversal was being prepared; nothing was sent.",
+  }),
+  "write:no-reversal": Object.freeze({
+    "": "Stacksbot can't reverse this record; nothing was sent.",
+    bill: "Stacksbot can't reverse a Bill: one record can't close it. In QuickBooks, enter a vendor credit for the bill's amount to the same vendor and apply it to the bill in Pay Bills.",
+    billpayment:
+      "Stacksbot can't reverse a bill payment: a journal entry doesn't unlink it, so the bill would still show Paid. In QuickBooks, open the bill payment and delete or void it by hand.",
+    vendorcredit: "Stacksbot can't reverse a vendor credit. In QuickBooks, enter a bill for the credit's amount to the same vendor and apply the credit to it in Pay Bills.",
+    "customer-line":
+      "Stacksbot can't reverse this expense: a line names a customer, which a journal entry line can't carry without leaving the expense billable. In QuickBooks, reverse it by hand with the customer named on the line.",
+    linked:
+      "Stacksbot can't reverse this record: since it was made it has been linked to another transaction or paid in part. In QuickBooks, unlink or unapply it first, then enter the reversing record by hand.",
+    narrowed:
+      'Stacksbot can\'t reverse this record: it is outside its Reversals row\'s "Only when" (an item-based line, a currency other than the home one, a line on Accounts Payable or Receivable, a customer on an expense account, or a payee that isn\'t a vendor or customer). In QuickBooks, enter the reversing record by hand from the record as it stands.',
+    "restore-payee":
+      "Stacksbot can't put this payee back: the record's earlier payee wasn't a vendor or customer, which the general tools can't name. In QuickBooks, open the record and set the payee back by hand from the receipt's before-values.",
+  }),
   "write:size": Object.freeze({
     "": "The record has more than 100 lines; nothing was sent.",
     receipt: "The receipt would be too large for the ledger to list; nothing was sent.",
