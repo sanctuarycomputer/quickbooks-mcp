@@ -1,7 +1,7 @@
 // Sanctuary Computer (quickbooks-mcp-435): the money entities' build step, contract 1.4 §24 (docs/contracts/quickbooks.md in Stacksbot):
 // what the body says beside the call's own fields. The payee's name is the one QuickBooks holds, no other reference carries a name of the
 // caller's, and a create in a multi-currency company names its currency. It reads payees; the path sends.
-import { isRecord, prop } from "../../../rules.js";
+import { isId, isRecord, prop } from "../../../rules.js";
 import type { BuildAnswer, BuildInput, ById, GeneralEntityDef, Rec } from "../../family.js";
 import { listOf } from "../../rules/record.js";
 
@@ -26,11 +26,14 @@ export function dropNames(value: unknown, key = ""): unknown {
 /** A payee's reference, in the copy being built, and the type given with it. */
 type Payee = { ref: unknown; type: unknown };
 function payeesOf(entity: string, fields: Rec): Payee[] {
-  if (entity === "Purchase") return listOf(fields.EntityRef).map((ref) => ({ ref, type: ref.type }));
+  // One there in a shape that names no payee is listed too, and refused below: skipped, it would be sent with the caller's name.
+  const given = (value: unknown): unknown[] => (value === undefined ? [] : [value]);
+  if (entity === "Purchase") return given(fields.EntityRef).map((ref) => ({ ref, type: prop(ref, "type") }));
   if (entity !== "JournalEntry") return [];
   return listOf(fields.Line)
-    .flatMap((line) => listOf(prop(line.JournalEntryLineDetail, "Entity")))
-    .map(({ EntityRef: ref, Type: type }) => ({ ref, type }));
+    .flatMap((line) => listOf(line.JournalEntryLineDetail))
+    .flatMap((detail) => given(detail.Entity))
+    .map((payee) => ({ ref: prop(payee, "EntityRef"), type: prop(payee, "Type") }));
 }
 const pathOfPayee = (type: unknown): "vendor" | "customer" | undefined => (type === "Vendor" ? "vendor" : type === "Customer" ? "customer" : undefined);
 
@@ -40,8 +43,8 @@ async function namePayees(payees: readonly Payee[], readById: ById): Promise<Ref
   for (const { ref, type } of payees) {
     const path = pathOfPayee(type);
     const id = prop(ref, "value");
-    // The schema takes no other: only an undo could bring one, from a stored record.
-    if (!isRecord(ref) || path === undefined || typeof id !== "string") return refused("fork-error");
+    // The schema takes no other type or shape: only an undo could bring one, from a stored record. An id off the contract's form is no path.
+    if (!isRecord(ref) || path === undefined || !isId(id)) return refused("fork-error");
     asked.push({ ref, path, id });
   }
   const names = new Map<string, unknown>();

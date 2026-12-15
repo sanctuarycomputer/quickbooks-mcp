@@ -52,6 +52,9 @@ describe("the caller's names (C2.7)", () => {
       Line: Array(2).fill({ Amount: 5, Description: 'name', AccountBasedExpenseLineDetail: { AccountRef: { value: '77' }, ClassRef: { value: '12' } } }),
     });
   });
+  it('leave each reference of a list', () => {
+    expect(dropNames({ TaxRef: [{ value: '1', name: 'Wrong' }, { value: '2' }] })).toStrictEqual({ TaxRef: [{ value: '1' }, { value: '2' }] });
+  });
   it('stay where the object is no reference, or has no value', () => {
     const kept = { WebAddr: { value: 'x', name: 'n' }, AccountRef: { name: 'n' } };
     expect(dropNames(kept)).toStrictEqual(kept);
@@ -100,12 +103,18 @@ describe('the payee (C2.3, C2.4, C2.8, C2.9)', () => {
     ['no id', 'Purchase', { EntityRef: { type: 'Vendor' } }],
     ['an Employee on a later journal line', 'JournalEntry', { Line: [payeeLine('5101', 'Vendor'), payeeLine('9', 'Employee')] }],
     ['a journal payee with no reference', 'JournalEntry', { Line: [{ JournalEntryLineDetail: { Entity: { Type: 'Vendor' } } }] }],
+    ['an id that is no number', 'Purchase', { EntityRef: { value: '51/../x?y', type: 'Vendor' } }],
+    ['an empty id', 'Purchase', { EntityRef: { value: '', type: 'Customer' } }],
+    ['a Purchase payee that is no object', 'Purchase', { EntityRef: '5101' }],
+    ['a null Purchase payee', 'Purchase', { EntityRef: null }],
+    ['a journal payee that is no object', 'JournalEntry', { Line: [{ JournalEntryLineDetail: { Entity: '5101' } }] }],
+    ['a journal payee of another type in a list of details', 'JournalEntry', { Line: [{ JournalEntryLineDetail: [{ Entity: { EntityRef: { value: '9' }, Type: 'Employee' } }] }] }],
   ])('%s is fork-error, with nothing read', async (_name, entity, fields) => {
     expect(await step(entity, fields)).toEqual({ answer: FORK_ERROR, reads: [] });
   });
   it('is read only where the call gives one, and for no other entity', async () => {
     expect((await step('Purchase', { PrivateNote: 'n' }, { op: 'update' })).reads).toEqual([]);
-    for (const entity of ['Bill', 'BillPayment', 'Transfer', 'Deposit', 'VendorCredit']) expect((await step(entity, { VendorRef: { value: '5101' }, EntityRef: { value: '5101', type: 'Vendor' } })).reads).toEqual([]);
+    for (const entity of ['Bill', 'BillPayment', 'Transfer', 'Deposit', 'VendorCredit']) expect((await step(entity, { VendorRef: { value: '5101' }, EntityRef: { value: '5101', type: 'Vendor' }, Line: [payeeLine('5101', 'Vendor')] })).reads).toEqual([]);
   });
 });
 
