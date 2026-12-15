@@ -122,6 +122,13 @@ describe('totals', () => {
     expect(matches('Transfer', bodyOf('Transfer'), storedOf(bodyOf('Transfer'), { Amount: 300.01 }))).toBe(true);
     expect(matches('Transfer', bodyOf('Transfer'), storedOf(bodyOf('Transfer'), { Amount: 300.02 }))).toBe(false);
   });
+  it('a stored total under the body’s: one cent matches, two do not (T1B-1)', () => {
+    expect(matches('Deposit', lines(5), storedOf(lines(4.99)))).toBe(true);
+    expect(matches('Deposit', lines(5), storedOf(lines(4.98)))).toBe(false);
+  });
+  it('a cent that is no whole number of hundredths in floats still is one (T1B-2)', () => {
+    expect(matches('Deposit', lines(0.06), storedOf(lines(0.07)))).toBe(true);
+  });
   it('large totals are compared in whole cents', () => {
     expect(matches('Deposit', lines(100_000_000), storedOf(lines(100_000_000.01)))).toBe(true);
     expect(matches('Deposit', lines(100_000_000), storedOf(lines(100_000_000.02)))).toBe(false);

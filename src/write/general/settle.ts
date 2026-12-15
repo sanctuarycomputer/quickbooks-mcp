@@ -16,6 +16,7 @@ import { CLEAR, sameAsCurrent } from "./compare/record.js";
 import { pathOf, type ById, type GeneralEntityDef } from "./family.js";
 import { canonicalId, isSyncToken, readById } from "./reads.js";
 import { own, text } from "./rules/record.js";
+import { isSound } from "./settle/depth.js";
 
 const DIFF_NAME = /^[A-Za-z0-9_:.-]{1,64}$/;
 /** A diff's names as the receipt command takes them, sorted: one it wouldn't take gives its first segment, or `field`, and `diff:cut` says so. */
@@ -82,7 +83,8 @@ export type SettleContext = {
 /** Settles the company's pending updates, the oldest first, each at least 10 minutes old. `off` and `tail` are the last sent-diff's. */
 export async function settlePending({ company, door, wall, entities, turnOffBoth }: SettleContext): Promise<{ ok: true; off: boolean; tail: string | undefined } | Refusal> {
   const pending = await askPending(door, company);
-  if (!pending.ok) return { ok: false, reason: "write:receipt-failed", detail: { case: "pending" } };
+  // A line nested past the command's bound is a malformed ledger: nothing is read or recorded from it.
+  if (!pending.ok || !pending.intents.every(isSound)) return { ok: false, reason: "write:receipt-failed", detail: { case: "pending" } };
   let switches: { off: boolean; tail: string | undefined } = { off: false, tail: undefined };
   for (const attempt of pending.intents) {
     const { op, at, entity, id, key } = attempt.intent;
