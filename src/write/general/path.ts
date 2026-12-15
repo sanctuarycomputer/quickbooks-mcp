@@ -13,7 +13,7 @@ import type { ChangeTools } from "../change.js";
 import { askIntent, askLookup, askOutcome, askUndone, type GeneralAttempt, type GeneralEntity as EntityName, type GeneralIntent, type ReceiptDoor } from "../general-receipt.js";
 import { sha256Hex } from "../guard-rules.js";
 import type { Refusal } from "../pre-send.js";
-import { forkReason, withTail } from "../results.js";
+import { forkReason, SWITCH_TAIL, withTail } from "../results.js";
 import { isId, isRecord } from "../rules.js";
 import { readSweep } from "../sweep.js";
 import type { Switch } from "../switch.js";
@@ -418,9 +418,9 @@ export async function runUndo(company: string, params: UndoParams, plan: UndoPla
   if (!(await readSweep(deps.runtime.cfg.sweepStamp, deps.tools.kit.wall))) return generalError("write:sweep", "", {});
   return opened(company, deps, async () => {
     let tail: string | undefined;
-    // The last settle that touched the switches says how they are.
+    // The last settle that touched the switches says how they are, whatever the call answers: `writes_off` is the send's own deletion only.
     const told = (switches: Switches | null): void => {
-      if (switches !== null && (switches.off || switches.tail !== undefined)) tail = switches.tail;
+      if (switches !== null && (switches.off || switches.tail !== undefined)) tail = switches.tail ?? SWITCH_TAIL.deleted;
     };
     const result = await caught(() => undoSteps(company, params, plan, deps, told));
     return tail === undefined ? result : withTail(result, tail);

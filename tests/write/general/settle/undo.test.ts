@@ -5,6 +5,7 @@ import { rmSync, writeFileSync } from 'fs';
 import { basename } from 'path';
 import { CLEAR } from '../../../../src/write/general/compare/record.js';
 import type { BuildInput, GeneralEntityDef } from '../../../../src/write/general/family.js';
+import { ENTITIES as MONEY } from '../../../../src/write/general/money/index.js';
 import type { UndoPlan } from '../../../../src/write/general/path.js';
 import type { Rec } from '../../../../src/write/general/rules/index.js';
 import { createKit } from '../../../../src/write/kit.js';
@@ -17,6 +18,7 @@ const rig = writeRig();
 const ALL: Kind[] = ['restore', 'inactivate', 'reverse'];
 const FAULT = { answer: { status: 500, body: JSON.stringify({ Fault: { Error: [{ code: '10000', Message: 'm' }], type: 'SystemFault' } }) } };
 const STUCK = "The switch file couldn't be deleted; delete it by hand.";
+const OFF = 'Writes are switched off.';
 const bodies = (): Rec[] => rig.posts().map((post) => JSON.parse(post.body));
 /** `plan` answering these fields. */
 const giving = (fields: Rec, entity?: string): UndoPlan => async () => ({ ok: true, fields, ...(entity === undefined ? {} : { entity }) });
@@ -196,6 +198,14 @@ describe('a clear (A2.10)', () => {
     expect(body).not.toHaveProperty('EntityRef');
   });
 
+  it('through the money entities’ own build step: the whole Purchase without it', async () => {
+    const { run } = undoing(rig, 'restore', {}, { defs: [...MONEY] });
+    expect(await run()).toEqual(undoFixture('restore-sent'));
+    expect(bodies()).toMatchObject([{ Id: '6101', SyncToken: '6', sparse: false, PaymentType: 'CreditCard' }]);
+    expect(Object.keys(bodies()[0])).not.toContain('EntityRef');
+    expect(Object.keys(bodies()[0])).toEqual(expect.arrayContaining(['AccountRef', 'Line', 'TxnDate']));
+  });
+
   it('on a sparse one: the whole record without it, and the step is given CLEAR', async () => {
     const { def, inputs } = watched('Customer');
     const { g, run } = customer({ Notes: CLEAR }, {}, { defs: [def] });
@@ -317,9 +327,12 @@ describe('what its settles find goes with the answer (Review Focus 3)', () => {
     return u;
   };
 
-  it('its own attempt settled sent-diff turns both switches off, and the undo goes on', async () => {
+  it('its own attempt settled sent-diff turns both switches off, and the undo goes on and says so', async () => {
     const { g, run, files } = own();
-    expect(lineOf(await run())).toMatchObject({ result: 'sent', op: 'restore' });
+    const result = await run();
+    // `writes_off` is the send's own deletion: the settle's is told after the data item.
+    expect(lineOf(result)).toMatchObject({ result: 'sent', op: 'restore', writes_off: false });
+    expect(result.content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${OFF}` }]);
     expect(g.outcomes()).toMatchObject([{ key: lost.intent.key, result: 'sent-diff' }, { result: 'sent' }]);
     expect(files()).toEqual([false, false]);
     expect(rig.posts()).toHaveLength(1);
@@ -332,15 +345,19 @@ describe('what its settles find goes with the answer (Review Focus 3)', () => {
     expect(content[1]).toEqual({ type: 'text', text: `WARNING: ${STUCK}` });
   });
 
-  /** Its own attempt settled with a file stuck, then a plan that ends the undo. */
-  const ended = async (plan: UndoPlan): Promise<string> => {
+  /** Its own attempt settled sent-diff, with a file stuck unless `over` says otherwise, then a plan that ends the undo. */
+  const ended = async (plan: UndoPlan, over: Parameters<ReturnType<typeof own>['g']['start']>[0] = kit): Promise<string> => {
     const u = undoing(rig, 'restore', { lookup: [found(lost), found(landed)] }, { attempt: lost, plan });
     u.g.edit('Purchase', { SyncToken: '6', EntityRef: { value: '5101', type: 'Vendor' }, PrivateNote: 'other' });
-    await u.g.start(kit);
+    await u.g.start(over);
     return textOf(await u.run());
   };
   it('and after one the plan refuses', async () => {
     expect(await ended(async () => ({ ok: false, reason: 'write:no-reversal', detail: { case: 'linked' } }))).toBe(`${textOf(undoFixture('no-reversal-linked'))} ${STUCK}`);
+  });
+
+  it('both files deleted, and the plan refuses: the refusal says so', async () => {
+    expect(await ended(async () => ({ ok: false, reason: 'write:no-reversal', detail: { case: 'linked' } }), {})).toBe(`${textOf(undoFixture('no-reversal-linked'))} ${OFF}`);
   });
 
   it('and after one that throws', async () => {
@@ -352,7 +369,7 @@ describe('what its settles find goes with the answer (Review Focus 3)', () => {
     expect(rig.posts()).toEqual([]);
   });
 
-  it('a file the first settle left and the second deleted isn’t told', async () => {
+  it('a file the first settle left and the second deleted is told as deleted', async () => {
     let refusals = 1;
     const once = (async (path: string) => {
       if (basename(path) === 'write-enabled' && refusals-- > 0) throw Object.assign(new Error('no'), { code: 'EPERM' });
@@ -364,16 +381,19 @@ describe('what its settles find goes with the answer (Review Focus 3)', () => {
     const { content } = await run();
     expect(g.outcomes()).toMatchObject([{ key: lost.intent.key, result: 'sent-diff' }, { key: other.intent.key, result: 'sent-diff' }, { result: 'sent' }]);
     expect(files()).toEqual([false, false]);
-    expect(content).toHaveLength(1);
+    expect(content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${OFF}` }]);
   });
 
-  it('another attempt’s settle tells it too', async () => {
+  it.each([
+    ['stuck', kit, STUCK],
+    ['deleted', {}, OFF],
+  ])('another attempt’s settle tells it too: %s', async (_name, over, said) => {
     const other = { ...lost, intent: { ...lost.intent } };
     const u = undoing(rig, 'inactivate', { pending: [{ answer: { ok: true, intents: [other] } }], outcome: [OK, OK] });
     u.g.edit('Purchase', { SyncToken: '6', EntityRef: { value: '5101', type: 'Vendor' }, PrivateNote: 'other' });
-    await u.g.start(kit);
+    await u.g.start(over);
     const { content } = await u.run();
-    expect(content[1]).toEqual({ type: 'text', text: `WARNING: ${STUCK}` });
+    expect(content[1]).toEqual({ type: 'text', text: `WARNING: ${said}` });
   });
 });
 
