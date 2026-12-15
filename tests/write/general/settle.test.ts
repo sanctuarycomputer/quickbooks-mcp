@@ -191,7 +191,7 @@ describe('settlePending', () => {
     expect(outcomes()).toMatchObject([{ result: 'unknown' }]);
   });
 
-  it('settles the old ones oldest first, by their own ids; a young one and a create wait (A4.2)', async () => {
+  it('settles the old ones oldest first, by their own ids, a create in its turn; a young one waits (A4.2; 444)', async () => {
     const intents = [
       attempt({ entity: 'Vendor', op: 'create', id: null, sync_token: null, after: { DisplayName: 'A' }, minutes: 40, result: null }),
       attempt({ minutes: 30, id: '06101' }),
@@ -201,19 +201,24 @@ describe('settlePending', () => {
     ];
     // An inactivate's and a restore's line names what it undoes.
     for (const { intent } of intents.slice(3)) intent.undo_of = 'quickbooks-write:garden3d:g:vendor:new:0:1';
-    const { w, run, outcomes, gets } = await settling(intents, { outcome: [OK, OK, OK] });
+    const { w, run, outcomes, gets } = await settling(intents, { lookup: [{ answer: { ok: true, ...intents[0] } }], outcome: [OK, OK, OK, OK] });
     w.books['purchase/6101'] = { Purchase: stored({ SyncToken: '7' }) } as any;
     w.books['vendor/5101'] = { Vendor: { Id: '5101', SyncToken: '6', Active: false } } as any;
     expect(await run()).toEqual(SETTLED);
     expect(gets()).toEqual(['GET purchase/6101', 'GET purchase/6101', 'GET vendor/5101']);
-    expect(outcomes().map((asked: any) => [asked.key, asked.result])).toEqual(intents.slice(1, 4).map(({ intent }) => [intent.key, 'sent']));
+    // The create's query finds nothing, its window long closed.
+    const settled = outcomes().filter((asked: any) => asked.cmd === 'outcome');
+    expect(settled.map((asked: any) => [asked.key, asked.result])).toEqual([[intents[0].intent.key, 'failed'], ...intents.slice(1, 4).map(({ intent }) => [intent.key, 'sent'])]);
+    expect(rig.qbo().filter((got) => got.startsWith('GET query'))).toHaveLength(1);
   });
 
-  it('five pending creates: nothing is read or recorded, and the call goes on (Review Focus 2)', async () => {
-    const creates = [1, 2, 3, 4, 5].map((n) => attempt({ entity: 'Vendor', op: 'create', id: null, sync_token: null, after: { DisplayName: 'A' }, n, minutes: 60 - n, result: null }));
+  it('five young pending creates: each is queried, nothing is recorded, and the call goes on (Review Focus 2; 444)', async () => {
+    // Old enough to settle, their windows still open: none found is no answer yet.
+    const creates = [1, 2, 3, 4, 5].map((n) => attempt({ entity: 'Vendor', op: 'create', id: null, sync_token: null, after: { DisplayName: 'A' }, n, minutes: 15 - n, result: null }));
     const { run, outcomes, gets } = await settling(creates);
     expect(await run()).toEqual(SETTLED);
     expect([outcomes(), gets()]).toEqual([[], []]);
+    expect(rig.qbo().filter((got) => got.startsWith('GET query'))).toHaveLength(5);
   });
 
   it('an entity no family holds settles by its digests alone', async () => {

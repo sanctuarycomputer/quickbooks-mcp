@@ -1,11 +1,14 @@
 // Sanctuary Computer (quickbooks-mcp-433): settling a general update that had no answer, contract 1.4 §26 General update settling (docs/
 // contracts/quickbooks.md in Stacksbot), and turning both switches off. A settle reads the record and records what came of the write; it
-// never sends one. Creates and reversals are 444's.
+// never sends one.
+// Changed by Sanctuary Computer (quickbooks-mcp-444): creates and reversals settle too, by General create settling (settle/create.ts),
+// oldest first among the updates; one whose query meets the guard's limit, and every later one, waits for a later call.
 import type { WriteConfig } from "../../clients/config.js";
 import { clearFailure } from "../../clients/call-context.js";
+import { GuardRefusedError } from "../../http-guard.js";
 import { canonicalJson } from "../canonical.js";
 import { notDeleted } from "../change.js";
-import { askOutcome, askPending, type GeneralAttempt, type GeneralOutcome, type ReceiptDoor } from "../general-receipt.js";
+import { askLookup, askOutcome, askPending, type GeneralAttempt, type GeneralOutcome, type ReceiptDoor } from "../general-receipt.js";
 import { sha256Hex } from "../guard-rules.js";
 import type { WriteKit } from "../kit.js";
 import type { Refusal } from "../pre-send.js";
@@ -16,6 +19,7 @@ import { CLEAR, sameAsCurrent } from "./compare/record.js";
 import { pathOf, type ById, type GeneralEntityDef } from "./family.js";
 import { canonicalId, isSyncToken, readById } from "./reads.js";
 import { own, text } from "./rules/record.js";
+import { findMade } from "./settle/create.js";
 import { isSound } from "./settle/depth.js";
 
 const DIFF_NAME = /^[A-Za-z0-9_:.-]{1,64}$/;
@@ -69,7 +73,7 @@ function relaxed({ fields, after }: GeneralAttempt["intent"], record: Record<str
   return compared.same ? [] : compared.fields;
 }
 
-const SETTLED_OPS: readonly string[] = ["update", "inactivate", "restore"];
+const MADE_OPS: readonly string[] = ["create", "reverse"];
 const OLD_MS = 10 * 60_000;
 
 export type SettleContext = {
@@ -77,25 +81,78 @@ export type SettleContext = {
   door: ReceiptDoor;
   wall: () => number;
   entities: ReadonlyMap<string, GeneralEntityDef>;
-  turnOffBoth: () => Promise<{ off: boolean; tail: string | undefined }>;
+  turnOffBoth: () => Promise<Switches>;
 };
+export type Switches = { off: boolean; tail: string | undefined };
 
-/** Settles the company's pending updates, the oldest first, each at least 10 minutes old. `off` and `tail` are the last sent-diff's. */
-export async function settlePending({ company, door, wall, entities, turnOffBoth }: SettleContext): Promise<{ ok: true; off: boolean; tail: string | undefined } | Refusal> {
+/** An update's, an inactivate's or a restore's outcome, by a read of its record. */
+async function settleChanged(attempt: GeneralAttempt, { entities }: SettleContext): Promise<GeneralOutcome> {
+  const { entity, id } = attempt.intent;
+  const read: Awaited<ReturnType<ById>> = await readById(pathOf(entity), canonicalId(id as string));
+  // Whatever failed is this settle's, never the reason of the call's own answer.
+  clearFailure();
+  return settleRow(attempt, read, entities.get(entity)?.compare);
+}
+
+/** A create's or a reversal's outcome, by General create settling; null while a read can't decide it, or another settler has. */
+async function settleMadeOne(attempt: GeneralAttempt, { company, door, wall, entities }: SettleContext): Promise<GeneralOutcome | null> {
+  const found = await findMade(attempt, { company, door, wall, row: entities.get(attempt.intent.entity)?.compare });
+  // A failed page is this settle's too.
+  clearFailure();
+  if (found === null) return null;
+  // Step 6: settled since by another settler, it is theirs.
+  const own = await askLookup(door, company, attempt.intent.key);
+  if (!own.ok || (own.result !== null && own.result !== "unknown")) return null;
+  const made = "id" in found;
+  return {
+    result: found.result,
+    id_after: made ? found.id : null,
+    sync_token_after: made ? found.token : null,
+    settled_by: "read",
+    diff: found.result === "sent-diff" ? cutDiff(found.fields) : null,
+    error: null,
+    note: null,
+  };
+}
+
+/**
+ * Settles one attempt, whatever its age: records its outcome, and turns both switches off on sent-diff. Null when no switch was touched.
+ * The guard's query limit, met in a create's query, is thrown on.
+ */
+export async function settleOne(attempt: GeneralAttempt, ctx: SettleContext): Promise<Switches | null> {
+  const outcome = MADE_OPS.includes(attempt.intent.op) ? await settleMadeOne(attempt, ctx) : await settleChanged(attempt, ctx);
+  if (outcome === null) return null;
+  const switches = outcome.result === "sent-diff" ? await ctx.turnOffBoth() : null;
+  // Not recorded, it stays pending for a later settle.
+  await askOutcome(ctx.door, ctx.company, attempt.intent.key, outcome);
+  return switches;
+}
+
+/**
+ * Settles the company's pending attempts, the oldest first, each at least 10 minutes old. `off` and `tail` are the last sent-diff's. A
+ * create whose query meets the guard's limit, and every create after it, waits for a later call; updates still settle.
+ */
+export async function settlePending(ctx: SettleContext): Promise<({ ok: true } & Switches) | Refusal> {
+  const { company, door, wall } = ctx;
   const pending = await askPending(door, company);
   // A line nested past the command's bound is a malformed ledger: nothing is read or recorded from it.
   if (!pending.ok || !pending.intents.every(isSound)) return { ok: false, reason: "write:receipt-failed", detail: { case: "pending" } };
-  let switches: { off: boolean; tail: string | undefined } = { off: false, tail: undefined };
+  let switches: Switches = { off: false, tail: undefined };
+  let limited = false;
   for (const attempt of pending.intents) {
-    const { op, at, entity, id, key } = attempt.intent;
-    if (!SETTLED_OPS.includes(op) || wall() - Date.parse(at) < OLD_MS) continue;
-    const read: Awaited<ReturnType<ById>> = await readById(pathOf(entity), canonicalId(id as string));
-    // Whatever failed is this settle's, never the reason of the call's own answer.
-    clearFailure();
-    const outcome = settleRow(attempt, read, entities.get(entity)?.compare);
-    if (outcome.result === "sent-diff") switches = await turnOffBoth();
-    // Not recorded, it stays pending for a later settle.
-    await askOutcome(door, company, key, outcome);
+    const made = MADE_OPS.includes(attempt.intent.op);
+    if ((made && limited) || wall() - Date.parse(attempt.intent.at) < OLD_MS) continue;
+    let settled: Switches | null;
+    try {
+      settled = await settleOne(attempt, ctx);
+    } catch (e) {
+      // Only the limit, only in a create's query, means wait: anything else is a bug, and goes on up.
+      if (!(made && e instanceof GuardRefusedError && e.rule === "query-limit")) throw e;
+      clearFailure();
+      limited = true;
+      continue;
+    }
+    if (settled !== null) switches = settled;
   }
   return { ok: true, ...switches };
 }
