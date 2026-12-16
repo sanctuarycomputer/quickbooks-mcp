@@ -96,6 +96,18 @@ describe('a step 3 settle that throws (ruling d-20261216-005322263-supervisor)',
     expect(rig.posts()).toEqual([]);
   });
 
+  it('one that returned with a file stuck, then a write that stops early: the by-hand sentence, as before', async () => {
+    const g = undoWorld(rig, { pending: [{ answer: { ok: true, intents: [lost] } }], outcome: [OK] });
+    g.edit('Purchase', { SyncToken: '6', EntityRef: { value: '5101', type: 'Vendor' }, PrivateNote: 'other' });
+    delete g.books['class/5401'];
+    await g.start({ fs: stuck });
+    const text = textOf(await g.call(generalCall('class-update').params));
+    expect(g.outcomes()).toMatchObject([{ key: lost.intent.key, result: 'sent-diff' }]);
+    expect(text.startsWith('reason: write:not-found\n')).toBe(true);
+    expect(text.endsWith(` ${STUCK}`)).toBe(true);
+    expect(rig.posts()).toEqual([]);
+  });
+
   it('before it touched a switch: fork-error, as before, and no sentence', async () => {
     let reads = 0;
     // The sweep reads the clock first; the loop's age check second.
