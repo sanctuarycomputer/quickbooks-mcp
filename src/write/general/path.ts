@@ -284,6 +284,10 @@ function settleContext(company: string, { runtime: { cfg }, tools: { sw, kit }, 
   return { company, door: { cfg, kit }, wall: kit.wall, entities, turnOffBoth: () => turnOffBoth(sw, kit, cfg) };
 }
 
+/** Step 9's `write:disabled`: its text says the switch is absent already. */
+const isDisabled = (result: CallToolResult): boolean =>
+  result.isError === true && (result.content as Array<{ type: "text"; text: string }>)[0].text.startsWith("reason: write:disabled\n");
+
 /** One `qbo_write` call, its params checked already (step 2, the SDK's). */
 export async function runGeneral(company: string, params: QboWriteParams, deps: PathDeps): Promise<CallToolResult> {
   const { cfg } = deps.runtime;
@@ -309,8 +313,11 @@ export async function runGeneral(company: string, params: QboWriteParams, deps: 
     }
     if (!settled.ok) return refused(settled);
     const result = await caught(() => steps({ company, params, def, door: ctx.door }, deps));
-    // A switch file the settle couldn't delete is told whatever the call answers.
-    return settled.tail === undefined ? result : withTail(result, settled.tail);
+    if (touched === undefined) return result;
+    // A switch file the settle couldn't delete is told whatever the call answers. Both deleted is told on every answer but
+    // step 9's, whose own text says the switch is absent (d-20261216-022911339-supervisor).
+    if (touched.tail !== undefined) return withTail(result, touched.tail);
+    return isDisabled(result) ? result : withTail(result, SWITCH_TAIL.deleted);
   });
 }
 

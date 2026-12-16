@@ -80,6 +80,22 @@ describe('a step 3 settle that throws (ruling d-20261216-005322263-supervisor)',
     expect(rig.posts()).toEqual([]);
   });
 
+  it.each([
+    ['not-found', 'class-update', (g: ReturnType<typeof undoWorld>) => void delete g.books['class/5401'], 'write:not-found'],
+    ['a rule’s refusal', 'bill-update', (g: ReturnType<typeof undoWorld>) => g.edit('Bill', { TxnDate: '2026-10-31' }), 'write:closed'],
+    ['fork-error', 'class-update', (g: ReturnType<typeof undoWorld>) => g.edit('Class', { SyncToken: 'x' }), 'fork-error'],
+  ])('one that returned after deleting both files, then a write that stops early, %s: that answer says so (d-20261216-022911339-supervisor)', async (_name, call, set, reason) => {
+    const g = undoWorld(rig, { pending: [{ answer: { ok: true, intents: [lost] } }], outcome: [OK] });
+    g.edit('Purchase', { SyncToken: '6', EntityRef: { value: '5101', type: 'Vendor' }, PrivateNote: 'other' });
+    set(g);
+    const text = textOf(await g.call(generalCall(call).params));
+    expect(g.outcomes()).toMatchObject([{ key: lost.intent.key, result: 'sent-diff' }]);
+    expect([existsSync(g.switchPath), existsSync(g.generalPath)]).toEqual([false, false]);
+    expect(text.startsWith(`reason: ${reason}\n`)).toBe(true);
+    expect(text.endsWith(` ${OFF}`)).toBe(true);
+    expect(rig.posts()).toEqual([]);
+  });
+
   it('before it touched a switch: fork-error, as before, and no sentence', async () => {
     let reads = 0;
     // The sweep reads the clock first; the loop's age check second.
