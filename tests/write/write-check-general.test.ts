@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'f
 import { stat } from 'fs/promises';
 import { join } from 'path';
 import { fakePath, REALMS } from '../helpers/server.js';
-import { contractEntity, generalCall, STAMP_NOW, testFamilies, world, writeRig, type World } from './write-rig.js';
+import { contractEntity, generalCall, qboPath, STAMP_NOW, testFamilies, world, writeRig, type World } from './write-rig.js';
 import type { GeneralScript, GeneralStep } from './general/receipt-rig.js';
 import { requestidOf } from '../../src/write/general/send.js';
 import type { Rec } from '../../src/write/general/rules/index.js';
@@ -15,6 +15,8 @@ import { writeMode } from '../../src/write/mode.js';
 import { fixture, type Json } from './derive.js';
 import { madeBooks, madeRecord, unanswered } from './general/settle/settle-rig.js';
 import { attemptOf, found } from './general/settle/undo-rig.js';
+import { buildBody } from '../../src/write/rules.js';
+import { vector } from './receipt-fake.js';
 
 jest.setTimeout(30000);
 const rig = writeRig();
@@ -247,12 +249,28 @@ describe('of two failures the lower row answers', () => {
   const stale = (w: World): void => copyFileSync(fakePath('sweep-stamp/stale.json'), w.stampPath);
   const off = (w: World): void => rmSync(w.switchPath);
   const noClass = (w: World): void => void delete w.books['class/12'];
+  /** Categorize's own diff (9): a built body that isn't the expense. */
+  const CATEGORIZE_DIFF = { kit: { buildBody: ((t: any, c: any) => ({ ...buildBody(t, c), TotalAmt: 1 })) as any } };
+  /** Categorize's own unknown (11): its one attempt, 30 minutes old, whose refetch answers 500; the subject's own fetch then passes. */
+  const categorizeUnknown: GeneralScript = { 'categorize pending': [{ answer: { ok: true, intents: vector('pending-unknown.json').answer.intents } }] };
+  const refetchFails = (): void => {
+    // world() sets the rig's answer afresh for each test: only this one's first read of 1001 fails.
+    const base = rig.answer;
+    let first = true;
+    rig.answer = (call) => {
+      if (!(first && call.method === 'GET' && qboPath(call) === 'purchase/1001')) return base(call);
+      first = false;
+      return { status: 500, body: '{}' };
+    };
+  };
   it.each<[string, GeneralScript, Parameters<typeof checking>[1], (w: World) => void, string]>([
     ['a general pending not ok (2), a stale stamp (3)', { pending: [NOT_OK] }, {}, stale, 'The receipt command answered not ok while settling general writes.'],
     ['a general pending not ok (2), then ping (2)', { pending: [NOT_OK], 'categorize ping': [NOT_OK] }, {}, () => {}, 'The receipt command answered not ok while settling general writes.'],
     ['categorize’s pending not ok (2), then the general one (2)', { 'categorize pending': [NOT_OK], pending: [NOT_OK] }, {}, () => {}, "The receipt command's pending failed."],
     ['categorize’s class (8), a Vendor that differs (9)', {}, DIFFERS, noClass, 'reason: write:class'],
     ['categorize’s class (8), a Vendor the guard refuses (9)', {}, REFUSED, noClass, 'reason: write:class'],
+    ['categorize’s diff (9), then a Vendor that differs (9)', {}, { ...DIFFERS, ...CATEGORIZE_DIFF }, () => {}, 'The built request differs from the expense.'],
+    ['categorize’s unknown (11), then a day-old general one (11)', { ...UNKNOWN, ...categorizeUnknown }, {}, refetchFails, "A change's result is still unknown after its refetch failed."],
     ['a stale stamp (3), a Vendor that differs (9)', {}, DIFFERS, stale, 'reason: write:sweep'],
     ['a Vendor that differs (9), categorize’s dry decision (10)', {}, { ...DIFFERS, ...NO_DRY }, () => {}, "The general dry run's built body differs from the fetched Vendor."],
     ['a Vendor the guard refuses (9), categorize’s dry decision (10)', {}, { ...REFUSED, ...NO_DRY }, () => {}, "The guard's dry decision refused the general dry run's built body."],
