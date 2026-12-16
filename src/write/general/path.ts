@@ -293,10 +293,20 @@ export async function runGeneral(company: string, params: QboWriteParams, deps: 
   if (!(await generalOn(sw, cfg))) return generalError("write:disabled", "", {});
   const def = deps.entities.get(params.record.entity);
   if (def === undefined) return generalError("write:entity", "entity", {});
-  const ctx = settleContext(company, deps);
+  const base = settleContext(company, deps);
+  // What the settle did to the switches, heard as it does it: a settle that throws after has still turned them off.
+  let touched: Switches | undefined;
+  const ctx: SettleContext = { ...base, turnOffBoth: async () => (touched = await base.turnOffBoth()) };
   return opened(company, deps, async () => {
     // Step 3.
-    const settled = await settlePending(ctx);
+    let settled: Awaited<ReturnType<typeof settlePending>>;
+    try {
+      settled = await settlePending(ctx);
+    } catch (e) {
+      // One that touched no switch goes on up, as it always has.
+      if (touched === undefined) throw e;
+      return withTail(await caught(() => Promise.reject(e)), touched.tail ?? SWITCH_TAIL.deleted);
+    }
     if (!settled.ok) return refused(settled);
     const result = await caught(() => steps({ company, params, def, door: ctx.door }, deps));
     // A switch file the settle couldn't delete is told whatever the call answers.
