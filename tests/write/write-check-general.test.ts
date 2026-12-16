@@ -246,8 +246,13 @@ describe('of two failures the lower row answers', () => {
   const UNKNOWN: GeneralScript = { pending: [pending(old)], outcome: [OK], lookup: [found({ ...old, result: 'unknown' })] };
   const stale = (w: World): void => copyFileSync(fakePath('sweep-stamp/stale.json'), w.stampPath);
   const off = (w: World): void => rmSync(w.switchPath);
+  const noClass = (w: World): void => void delete w.books['class/12'];
   it.each<[string, GeneralScript, Parameters<typeof checking>[1], (w: World) => void, string]>([
     ['a general pending not ok (2), a stale stamp (3)', { pending: [NOT_OK] }, {}, stale, 'The receipt command answered not ok while settling general writes.'],
+    ['a general pending not ok (2), then ping (2)', { pending: [NOT_OK], 'categorize ping': [NOT_OK] }, {}, () => {}, 'The receipt command answered not ok while settling general writes.'],
+    ['categorize’s pending not ok (2), then the general one (2)', { 'categorize pending': [NOT_OK], pending: [NOT_OK] }, {}, () => {}, "The receipt command's pending failed."],
+    ['categorize’s class (8), a Vendor that differs (9)', {}, DIFFERS, noClass, 'reason: write:class'],
+    ['categorize’s class (8), a Vendor the guard refuses (9)', {}, REFUSED, noClass, 'reason: write:class'],
     ['a stale stamp (3), a Vendor that differs (9)', {}, DIFFERS, stale, 'reason: write:sweep'],
     ['a Vendor that differs (9), categorize’s dry decision (10)', {}, { ...DIFFERS, ...NO_DRY }, () => {}, "The general dry run's built body differs from the fetched Vendor."],
     ['a Vendor the guard refuses (9), categorize’s dry decision (10)', {}, { ...REFUSED, ...NO_DRY }, () => {}, "The guard's dry decision refused the general dry run's built body."],

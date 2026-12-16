@@ -6,7 +6,8 @@
 // Changed by Sanctuary Computer (quickbooks-mcp-298): the write check is write-check.ts's, on the guard context these rules keep (spec D5).
 // Changed by Sanctuary Computer (quickbooks-mcp-433): the general tools, from their families, and a scope that gives a general call the
 // general rules and no other call them.
-// Changed by Sanctuary Computer (quickbooks-mcp-443): the undo tools' way to `runUndo`, and the general rules and entities for the write check.
+// Changed by Sanctuary Computer (quickbooks-mcp-443): the undo tools' way to `runUndo`, and the scope and the general entities for the write check,
+// whose two general parts run under the general rules too.
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { WriteTool } from "../allowlist.js";
 import { currentCall } from "../clients/call-context.js";
@@ -33,7 +34,7 @@ export type WriteMode = {
   readonly tools: readonly WriteTool[];
   /** The names start holds `tools` to. */
   readonly listed: readonly string[];
-  /** Runs `fn`, and all it awaits, under the general rules: its requests are decided by them alone, as every other call's are by categorize's. */
+  /** Runs `fn`, and all it awaits, under the general rules: its requests are decided by them alone, as every other request is by categorize's. */
   readonly inGeneral: <T>(fn: () => Promise<T>) => Promise<T>;
 };
 
@@ -44,7 +45,7 @@ export function writeMode(deps: Partial<WriteKit> = {}, families: GeneralFamilie
   const sw = createSwitch(kit.fs);
   // The guard's own context, as it last handed it to these rules (the same one every request gets): the write check's dry decision asks on it.
   let kept: GuardContext | undefined;
-  // Which rules a request gets is its call's to say, never its shape's: a refusal by one set is never asked of the other.
+  // Which rules a request gets is its scope's to say, never its shape's: a refusal by one set is never asked of the other.
   const scope = new AsyncLocalStorage<true>();
   const extraRules: ExtraRules = {
     decide: (request, context) => {
