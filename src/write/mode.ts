@@ -6,7 +6,7 @@
 // Changed by Sanctuary Computer (quickbooks-mcp-298): the write check is write-check.ts's, on the guard context these rules keep (spec D5).
 // Changed by Sanctuary Computer (quickbooks-mcp-433): the general tools, from their families, and a scope that gives a general call the
 // general rules and no other call them.
-// Changed by Sanctuary Computer (quickbooks-mcp-443): the undo tools' way to `runUndo`.
+// Changed by Sanctuary Computer (quickbooks-mcp-443): the undo tools' way to `runUndo`, and the general rules and entities for the write check.
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { WriteTool } from "../allowlist.js";
 import { currentCall } from "../clients/call-context.js";
@@ -66,7 +66,7 @@ export function writeMode(deps: Partial<WriteKit> = {}, families: GeneralFamilie
     sw,
     kit,
     extraRules: Object.freeze(extraRules),
-    tools: Object.freeze([categorizeTool("purchase", tools), categorizeTool("bill", tools), undoTool(tools), writeCheckTool({ sw, kit, guard: () => kept }), QboCompaniesTool, ...general.tools]),
+    tools: Object.freeze([categorizeTool("purchase", tools), categorizeTool("bill", tools), undoTool(tools), writeCheckTool({ sw, kit, guard: () => kept, inGeneral, entities }), QboCompaniesTool, ...general.tools]),
     listed: Object.freeze([...general.names]),
     inGeneral,
   });

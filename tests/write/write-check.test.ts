@@ -25,6 +25,7 @@ const REALM = REALMS.garden3d;
 const CHECK = 'qbo_write_check';
 const PURCHASE_Q = 'select * from Purchase orderby TxnDate desc maxresults 20';
 const BILL_Q = 'select * from Bill orderby TxnDate desc maxresults 20';
+const VENDOR_Q = 'select * from Vendor orderby MetaData.CreateTime desc maxresults 1';
 const expected = (name: string): Json => JSON.parse(readFileSync(fakePath(`tool-results/qbo_write_check/${name}`), 'utf8'));
 const errorOf = (reason: string, free: string) => ({ isError: true, content: [{ type: 'text', text: `reason: ${reason}\n\n${free}` }] });
 const FORK_TEXT = 'The server failed before it could read QuickBooks.';
@@ -57,10 +58,12 @@ const ran: string[] = [];
 const sent: string[] = [];
 /** The world, its books gaining the two query answers (`query:Purchase`, `query:Bill`, by the decoded statement's entity) and every query row's own fetch. */
 function checkWorld(opts: { switchOn?: boolean; ping?: unknown[]; pending?: unknown[]; outcome?: unknown[] } = {}): World {
-  const script = { pending: opts.pending ?? ['pending-none.json'], ping: opts.ping ?? ['ping-ok.json'], outcome: opts.outcome ?? [] };
+  // After categorize's `pending` the general one is asked (contract 1.4 §29): nothing pending there.
+  const script = { pending: [...(opts.pending ?? ['pending-none.json']), 'pending-none.json'], ping: opts.ping ?? ['ping-ok.json'], outcome: opts.outcome ?? [] };
   w = world(rig, script as any, { switchOn: opts.switchOn });
   w.books['query:Purchase'] = purchases();
   w.books['query:Bill'] = bills(...ALL_BILLS);
+  w.books['query:Vendor'] = { QueryResponse: {} };
   for (const row of rowsOf(purchases())) w.books[`purchase/${row.Id}`] ??= { Purchase: row, time: '2026-11-18T09:00:00.000-08:00' };
   const base = rig.answer;
   const taken = new Map<string, number>();
@@ -105,7 +108,7 @@ async function start(kit: Partial<WriteKit> = {}, tools?: (mode: WriteMode) => W
 }
 const statementsOf = (): string[] =>
   rig.net.calls.filter((c) => c.method === 'GET' && qboPath(c) === 'query').map((c) => new URL(c.path!, 'https://x').searchParams.get('query')!);
-const cmds = (): string[] => w.fake.requests().map((r: any) => r.cmd);
+const cmds = (): string[] => w.fake.requests().map((r: any) => (r.family === undefined ? r.cmd : `${r.family} ${r.cmd}`));
 /** The QuickBooks GETs of transactions by id. */
 const byIdFetches = (): string[] => rig.qbo().filter((q) => /^GET (purchase|bill)\//.test(q));
 
@@ -126,15 +129,15 @@ describe('A2.1-A2.4: the subject', () => {
     checkWorld();
     const { call } = await start();
     expect(await call()).toEqual(expected('ok.json'));
-    expect(rig.qbo()).toEqual([`GET companyinfo/${REALM}`, 'GET preferences', 'GET query', 'GET purchase/1001', 'GET preferences', 'GET account/77', 'GET account/84', 'GET class/12']);
+    expect(rig.qbo()).toEqual([`GET companyinfo/${REALM}`, 'GET preferences', 'GET query', 'GET purchase/1001', 'GET preferences', 'GET account/77', 'GET account/84', 'GET class/12', 'GET query']);
     const query = rig.net.calls.find((c) => qboPath(c) === 'query')!;
     expect([...new URL(query.path!, 'https://x').searchParams]).toEqual([
       ['query', PURCHASE_Q],
       ['minorversion', '75'],
       ['format', 'json'],
     ]);
-    expect(statementsOf()).toEqual([PURCHASE_Q]);
-    expect(cmds()).toEqual(['pending', 'ping']);
+    expect(statementsOf()).toEqual([PURCHASE_Q, VENDOR_Q]);
+    expect(cmds()).toEqual(['pending', 'general pending', 'ping']);
   });
 
   it('A2.2: the newest closed row is skipped (1001 dated the close date, third) → 1005 taken', async () => {
@@ -154,7 +157,7 @@ describe('A2.1-A2.4: the subject', () => {
     w.books.preferences = prefs;
     const { call } = await start();
     expect(await call()).toEqual(expected('ok.json'));
-    expect(statementsOf()).toEqual([PURCHASE_Q, BILL_Q]);
+    expect(statementsOf()).toEqual([PURCHASE_Q, BILL_Q, VENDOR_Q]);
     expect(byIdFetches()).toEqual(['GET bill/2001']);
   });
 
@@ -164,7 +167,7 @@ describe('A2.1-A2.4: the subject', () => {
     const dry = jest.fn(decideDry);
     const { call } = await start({ dry });
     expect(await call()).toEqual(expected('ok.json'));
-    expect(statementsOf()).toEqual([PURCHASE_Q, BILL_Q]);
+    expect(statementsOf()).toEqual([PURCHASE_Q, BILL_Q, VENDOR_Q]);
     expect(byIdFetches()).toEqual(['GET bill/2001']);
     expect((dry.mock.calls[0] as unknown as [Json])[0].url).toBe(`https://quickbooks.api.intuit.com/v3/company/${REALM}/bill?operation=update&minorversion=75`);
   });
@@ -187,7 +190,7 @@ describe('A2.1-A2.4: the subject', () => {
     w.books.preferences = prefs;
     const { call } = await start();
     expect(await call()).toEqual(expected('ok-no-expense.json'));
-    expect(statementsOf()).toEqual([PURCHASE_Q, BILL_Q]);
+    expect(statementsOf()).toEqual([PURCHASE_Q, BILL_Q, VENDOR_Q]);
   });
 
   it('A2.4: absent entity keys are no rows', async () => {
@@ -279,14 +282,14 @@ describe('A2.5: the dry decision', () => {
   it.each([true, false])('no context kept (the getter answers undefined), switch present %s → fork-error.json (row 10 above 12), the seam not asked', async (switchOn) => {
     checkWorld({ switchOn });
     const dry = jest.fn(decideDry);
-    const { call } = await start({ dry }, (mode) => mode.tools.map((t) => (t.name === CHECK ? writeCheckTool({ sw: mode.sw, kit: mode.kit, guard: () => undefined }) : t)));
+    const { call } = await start({ dry }, (mode) => mode.tools.map((t) => (t.name === CHECK ? writeCheckTool({ sw: mode.sw, kit: mode.kit, guard: () => undefined, inGeneral: mode.inGeneral, entities: new Map() }) : t)));
     expect(await call()).toEqual(expected('fork-error.json'));
     expect(dry).not.toHaveBeenCalled();
   });
 
   it('no context kept with ping failing → receipt-failed.json (row 2 above 10)', async () => {
     checkWorld({ ping: [{ answer: { ok: false, reason: 'failed', cause: 'ledger' } }] });
-    const { call } = await start({}, (mode) => mode.tools.map((t) => (t.name === CHECK ? writeCheckTool({ sw: mode.sw, kit: mode.kit, guard: () => undefined }) : t)));
+    const { call } = await start({}, (mode) => mode.tools.map((t) => (t.name === CHECK ? writeCheckTool({ sw: mode.sw, kit: mode.kit, guard: () => undefined, inGeneral: mode.inGeneral, entities: new Map() }) : t)));
     expect(await call()).toEqual(expected('receipt-failed.json'));
   });
 });
@@ -353,7 +356,7 @@ describe('A2.7: ping', () => {
     checkWorld();
     const { call } = await start();
     expect(await call({ settle })).toEqual(expected('ok.json'));
-    expect(cmds()).toEqual((settle ? ['pending', 'ping'] : ['ping']));
+    expect(cmds()).toEqual((settle ? ['pending', 'general pending', 'ping'] : ['ping']));
   });
 
   it.each([
@@ -456,9 +459,9 @@ describe('A2.10: the precedence, pair by pair (the higher row answers)', () => {
   it('2+3: ping and the stamp', () => pair(() => ROWS['3'](w) ?? {}, ROW_ANSWER['2'], { ping: PING_FAIL }));
   it('3+4: the stamp and the close date', () => pair(() => ({ ...(ROWS['3'](w) ?? {}), ...(ROWS['4'](w) ?? {}) }), ROW_ANSWER['3']));
   it('4+12: the close date and the switch', () => pair(() => ROWS['4'](w) ?? {}, ROW_ANSWER['4'], { switchOn: false }));
-  it('4 excludes 5-10: no subject is chosen after it (no query, no by-id fetch)', async () => {
+  it('4 excludes 5-10: no subject is chosen after it (no expense query, no by-id fetch)', async () => {
     await pair(() => ROWS['4'](w) ?? {}, ROW_ANSWER['4']);
-    expect(statementsOf()).toEqual([]);
+    expect(statementsOf()).toEqual([VENDOR_Q]);
     expect(byIdFetches()).toEqual([]);
   });
   it.each(Object.keys(FRESH))('2 with %s', (name) => pair(() => FRESH[name].make(w) ?? {}, ROW_ANSWER['2'], { ping: PING_FAIL }));
@@ -553,7 +556,7 @@ describe('A2.11: the settle files, each from its own run', () => {
       [K1001, 'sent', '4', null],
       ['quickbooks-write:garden3d:bill:2002:7:1', 'unsettled', null, 'deleted'],
     ]);
-    expect(cmds()).toEqual(['pending', 'outcome', 'outcome', 'ping']);
+    expect(cmds()).toEqual(['pending', 'outcome', 'outcome', 'general pending', 'ping']);
   });
 
   it('ok-settled-id-mismatch.json: the latest outcome’s id-mismatch first in each entry’s notes', async () => {
