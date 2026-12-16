@@ -45,13 +45,12 @@ describe('checkFamilies', () => {
 });
 
 describe('the families as they ship', () => {
-  it('list and undo are empty until 434, 436, 443 and 444 fill them; money holds its seven', () => {
-    expect(list.NAMES).toEqual([]);
-    expect(list.ENTITIES).toEqual([]);
+  it('list holds what it names (434); money holds its seven, and undo its one tool', () => {
+    expect(list.ENTITIES.map(({ entity }) => entity)).toEqual(list.NAMES);
     expect(money.NAMES).toEqual(['Purchase', 'Bill', 'BillPayment', 'JournalEntry', 'Transfer', 'Deposit', 'VendorCredit']);
     expect(money.ENTITIES.map(({ entity }) => entity)).toEqual(money.NAMES);
-    expect(undo.TOOL_NAMES).toEqual([]);
-    expect(undo.undoTools({} as never)).toEqual([]);
+    expect(undo.TOOL_NAMES).toEqual(['qbo_undo_write']);
+    expect(undo.undoTools({ run: async () => ({ content: [] }), entities: new Map(), creates: {} }).map(({ name }) => name)).toEqual(undo.TOOL_NAMES);
   });
 });
 

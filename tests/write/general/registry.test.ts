@@ -7,7 +7,9 @@ import ts from 'typescript';
 import { z } from 'zod';
 import { startWriteServer, WRITE_TOOLS, type WriteTool } from '../../../src/allowlist.js';
 import { CONTRACT_ENTITIES, type GeneralFamilies } from '../../../src/write/general/family.js';
+import { familyOf } from '../../../src/write/general/registry.js';
 import { qboWriteTool } from '../../../src/write/general/tool.js';
+import type { CreateUndo } from '../../../src/write/general/undo/index.js';
 import { writeMode } from '../../../src/write/mode.js';
 import { fakePath } from '../../helpers/server.js';
 import { contractEntity, testFamilies, world, writeEnv, writeRig } from '../write-rig.js';
@@ -43,10 +45,21 @@ describe('the list (A5.1)', () => {
     expect(writeMode({}, { ...testFamilies(), undo: { names: ['qbo_undo_write'], tools: () => [toolNamed('qbo_undo_write')] } }).listed).toEqual([...WRITE_TOOLS, 'qbo_undo_write']);
   });
 
-  it('the undo tools are made with the server\'s own registry, switch and kit', () => {
-    const tools = jest.fn(() => []);
-    const mode = writeMode({}, { ...testFamilies(), undo: { names: [], tools } });
-    expect(tools.mock.calls).toEqual([[{ registry: mode.registry, sw: mode.sw, kit: mode.kit }]]);
+  it("the undo tools are made with the server's undo, its entities and each family's own undo of a create", () => {
+    const tools = jest.fn<GeneralFamilies['undo']['tools']>(() => []);
+    const undoCreate: CreateUndo = async () => ({ ok: false, reason: 'write:noop' });
+    const { list, money } = families();
+    writeMode({}, { list: { ...list, undoCreate }, money, undo: { names: [], tools } });
+    const [[{ run, entities, creates }]] = tools.mock.calls;
+    expect(typeof run).toBe('function');
+    expect([...entities.keys()]).toEqual(['Vendor', 'Purchase']);
+    expect([creates.list, creates.money]).toEqual([undoCreate, undefined]);
+  });
+  it("a family's file registers its own by exporting UNDO_CREATE (434, 436)", () => {
+    const undoCreate: CreateUndo = async () => ({ ok: false, reason: 'write:noop' });
+    const { names, entities } = families().list;
+    expect(familyOf({ NAMES: names, ENTITIES: entities })).toEqual({ names, entities });
+    expect(familyOf({ NAMES: names, ENTITIES: entities, UNDO_CREATE: undoCreate })).toEqual({ names, entities, undoCreate });
   });
 
   it('allowlist.ts imports nothing under write/', () => {

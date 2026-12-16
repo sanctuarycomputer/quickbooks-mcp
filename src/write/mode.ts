@@ -15,7 +15,7 @@ import { QboCompaniesTool } from "../tools/qbo-companies.tool.js";
 import { createRegistry, type Registry } from "./capability.js";
 import type { GeneralFamilies } from "./general/family.js";
 import { decideGeneral } from "./general/guard.js";
-import { runGeneral } from "./general/path.js";
+import { runGeneral, runUndo } from "./general/path.js";
 import { generalWrite, REAL_FAMILIES } from "./general/registry.js";
 import { decideWrite } from "./guard-rules.js";
 import { createKit, type WriteKit } from "./kit.js";
@@ -55,7 +55,11 @@ export function writeMode(deps: Partial<WriteKit> = {}, families: GeneralFamilie
   const tools = { registry, sw, kit };
   const inGeneral = <T>(fn: () => Promise<T>): Promise<T> => scope.run(true, fn);
   const entities = new Map([...families.list.entities, ...families.money.entities].map((def) => [def.entity, def]));
-  const general = generalWrite(families, tools, (company, params, runtime) => runGeneral(company, params, { runtime, tools, inGeneral, entities }));
+  const general = generalWrite(
+    families,
+    (company, params, runtime) => runGeneral(company, params, { runtime, tools, inGeneral, entities }),
+    (company, params, plan, runtime) => runUndo(company, params, plan, { runtime, tools, inGeneral, entities }),
+  );
   return Object.freeze({
     registry,
     sw,
