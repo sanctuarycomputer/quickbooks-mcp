@@ -52,6 +52,34 @@ describe('a step 3 settle that throws (ruling d-20261216-005322263-supervisor)',
     expect(rig.posts()).toEqual([]);
   });
 
+  it('a file the first settle left and the second deleted, then a throw: the deleted sentence', async () => {
+    let refusals = 1;
+    const once = (async (path: string) => {
+      if (basename(path) === 'write-enabled' && refusals-- > 0) throw Object.assign(new Error('no'), { code: 'EPERM' });
+      return fs.unlink(path);
+    }) as typeof fs.unlink;
+    const third = attemptOf({ n: 3, result: 'unknown', minutes: 20, after: lost.intent.after as Rec });
+    const g = undoWorld(rig, { pending: [{ answer: { ok: true, intents: [lost, next, third] } }], outcome: [OK, OK, OK] });
+    g.edit('Purchase', { SyncToken: '6', EntityRef: { value: '5101', type: 'Vendor' }, PrivateNote: 'other' });
+    // The clock throws at the third attempt's age check, once two settles have touched the switches.
+    await g.start({
+      fs: { stat: fs.stat, unlink: once },
+      wall: () => {
+        if (g.outcomes().length === 2) throw new Error('the clock broke');
+        return STAMP_NOW;
+      },
+    });
+    const text = textOf(await g.call(generalCall('purchase-update').params));
+    expect(g.outcomes()).toMatchObject([
+      { key: lost.intent.key, result: 'sent-diff' },
+      { key: next.intent.key, result: 'sent-diff' },
+    ]);
+    expect([existsSync(g.switchPath), existsSync(g.generalPath)]).toEqual([false, false]);
+    expect(text).toMatch(/^reason: fork-error\n/);
+    expect(text.endsWith(` ${OFF}`)).toBe(true);
+    expect(rig.posts()).toEqual([]);
+  });
+
   it('before it touched a switch: fork-error, as before, and no sentence', async () => {
     let reads = 0;
     // The sweep reads the clock first; the loop's age check second.
