@@ -317,7 +317,7 @@ These four are texts beyond spec §6's table (§6 gives `write:unknown` four: a 
 |------|--------------|-------|
 | 1 | The sweep stamp, then both switches. Nothing is asked of anything else. | `sweep.ts`, `generalOn` |
 | 2 | The params, checked by the SDK before the handler runs. | `tool.ts` |
-| 3 | The call is prepared; `pending` is asked, and the company's unanswered updates of at least 10 minutes are settled, the oldest first, from the five attempts `pending` lists. | `settle.ts` |
+| 3 | The call is prepared; `pending` is asked, and the company's unanswered writes of at least 10 minutes are settled, the oldest first, from the five attempts `pending` lists. | `settle.ts`, `settle/` |
 | 4 | The preferences and the record, then every read the rules list, round by round. Ids are used as QuickBooks stores them, with no leading zeros. | `reads.ts` |
 | 5 | The rules, then a payment's linked credits and journal entries, then, for an update, whether an undo of the record's create stands. | `rules/`, `readLinked` |
 | 6 | The SyncToken given is the one read. | `path.ts` |
@@ -330,13 +330,17 @@ These four are texts beyond spec §6's table (§6 gives `write:unknown` four: a 
 
 **The send** (`send.ts`). `checkGeneral` makes the checked request, the registry takes its capability, and `postGeneral` sends its text once. The URL carries `requestid`, the first 40 hex characters of the SHA-256 of the attempt key, and an Item update `include=donotupdateaccountontxns`. A request the check, the registry or the guard refuses never left, so it is `fork-error` with its receipt and no outcome. Any other failure, one in reading the answer included, is `write:unknown`. After a 401 the kept token is left as it is: the next call's first GET meets the 401 and takes a new one.
 
-**Settling** (`settleRow` in `settle.ts`), by one read of the record: no such record is `unsettled` (`note: deleted`); no answer is `unknown`; the SyncToken not moved and every field as before, a reference's name aside, is `failed`; moved, with every field as asked, is `sent`; anything else is `sent-diff`. A create is left pending: nothing settles one yet, and an update behind five of them isn't listed, so it waits too.
+**Settling** (`settleOne` in `settle.ts`). It reads and records one outcome, and never sends. An update, an inactivate or a restore is decided (`settleRow`) by one read of its record: no such record is `unsettled` (`note: deleted`); no answer is `unknown`; the SyncToken not moved and every field as before, a reference's name aside, is `failed`; moved, with every field as asked, is `sent`; anything else is `sent-diff`.
 
-**The switches.** `generalOn` needs `QBO_WRITE_SWITCH`'s file and `QBO_GENERAL_WRITE_SWITCH`'s; unset or empty, the second is off. `loadWriteConfig` refuses a start where both name one file, each path resolved through its links. `turnOffBoth` deletes both, through the server's one latch: a file that can't be deleted turns off categorize and `qbo_write` until the restart.
+A create or a reversal has no Id to read, so `findMade` (`settle/create.ts`) queries its entity by `MetaData.CreateTime`, from 5 minutes before the intent to 15 after, in UTC to the minute, inactive list records included. `settle/identity.ts` says which rows could be it: a list record by its name, a money record by its date, its total, and whichever of payee, header accounts and line accounts the body carried. A match another attempt already holds (`created`) is dropped. One left is `sent`, or `sent-diff` where it isn't what was asked; more than one, or a body that says too little, is `unsettled`; none is `failed` once the 15 minutes are over, and undecided before. Undecided records nothing, so the attempt stays pending: so do a failed page, a `created` that isn't answered, and an attempt another settler decided meanwhile, which a last `lookup` tells. Every outcome found this way carries `settled_by: "read"`. A create's query that meets the guard's limit leaves it and every later create for another call, while updates still settle. A ledger line nested past 100 levels (`settle/depth.ts`) is `write:receipt-failed`.
+
+**An undo** (`runUndo` in `path.ts`) is the entry the undo tools of general writes call; none does yet. The caller gives the receipt and a `plan`, which decides what to send and never sends. In order: the sweep stamp; `lookup` of the receipt; the attempt itself settled if it has no answer and is 10 minutes old; then `write:unknown` if it is still open, `write:not-sent` if it isn't `sent` or `sent-diff`, `write:undo-of-undo`, and `write:confirm-id` where a read settled the create and the caller didn't give its Id back. Then the company's other attempts are settled, `undone` is asked by key and by record, the record is read, and `plan` is asked. An update is undone by a `restore` of exactly its fields, a list record's create by an `inactivate`, a money record's by a `reverse` with an entity `REVERSED_BY` allows; any other plan is `fork-error`. From there `carry` takes it through the same steps 4 to 10 as a write, but: the two switches aren't asked; the cap doesn't count it, so a `write:cap` is `write:receipt-failed`, while `write:busy` is the undo's own answer; the rules and the intent are given the undo's own op, and `confirmed` when its Id was said back; the SyncToken is the one just read, and `undone` was asked already; a field the plan clears is `CLEAR`, which only a restore may hold, and a clear of a field the record has sends the whole record. A reversal's original is read once more after the intent: moved or gone, the outcome is `refused`, nothing is sent and the answer is `write:changed-since`; a read that fails records `refused` too and answers its own reason. `writes_off` is the send's own deletion. When one of the undo's settles turned the switches off, told as it happens, so a settle that throws after is told too, the answer, success or error, ends with `SWITCH_TAIL`'s sentence: "Writes are switched off.", or the by-hand one when a file couldn't be deleted.
+
+**The switches.** `generalOn` needs `QBO_WRITE_SWITCH`'s file and `QBO_GENERAL_WRITE_SWITCH`'s; unset or empty, the second is off. `loadWriteConfig` refuses a start where both name one file, each path resolved through its links. `turnOffBoth` deletes both, through the server's one latch: a file that can't be deleted turns off categorize and `qbo_write` until the restart. `runGeneral` and `runUndo` hear what it did as it does it, so a settle that throws afterwards still ends the answer with "Writes are switched off." or the by-hand sentence; one that throws before touching a switch answers `fork-error` as it always has. In `runGeneral`, a settle that returns after deleting both files has every answer end "Writes are switched off." but step 9's `write:disabled`, whose own text says the switch is absent.
 
 **The guard's rules for it** (`general/guard.ts`). A general call runs in a scope of its own (`inGeneral`, an `AsyncLocalStorage` made by `writeMode()`). In it, requests are decided by `decideGeneral`: by-id reads of the twelve entities and Invoice, up to 20 queries a call, and a create or update that a general capability allows. Every other call's are decided by `decideWrite`. What either doesn't match goes to 291's `decide`. Which one is the call's to say, never the request's shape, and what one refuses is never asked of the other.
 
-**The receipts.** `src/write/general-receipt.ts` is the one door to the receipt command for this path: `pending`, `created`, `undone`, `intent` and `outcome`, each answer read strictly.
+**The receipts.** `src/write/general-receipt.ts` is the one door to the receipt command for this path: `pending`, `lookup`, `created`, `undone`, `intent` and `outcome`, each answer read strictly.
 
 ### The receipt command
 
@@ -476,12 +480,13 @@ src/
 │   │   ├── undo/               # The undo tools of general writes (empty today)
 │   │   ├── registry.ts         # The families, and write mode's list made from them
 │   │   ├── tool.ts             # The tool's params and description
-│   │   ├── path.ts             # A call's steps 1 to 9
+│   │   ├── path.ts             # A call's steps 1 to 9, and an undo's
 │   │   ├── reads.ts            # The reads the rules need
 │   │   ├── rules/              # The rules before the body is built
 │   │   ├── compare/            # The update body, its self-check and the stored record's compare
 │   │   ├── send.ts             # Step 10: one POST, its answer, its outcome
-│   │   ├── settle.ts           # Settling an unanswered update; both switches off
+│   │   ├── settle.ts           # Settling an unanswered write; both switches off
+│   │   ├── settle/             # Which record a lost create made; the bound on a ledger line's depth
 │   │   ├── guard.ts            # The guard's rules in a general call
 │   │   └── texts.ts            # The results' texts
 │   ├── compare.ts              # Digests and the compare

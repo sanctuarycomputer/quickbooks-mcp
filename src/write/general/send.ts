@@ -2,6 +2,7 @@
 // §23 and §26 (docs/contracts/quickbooks.md in Stacksbot). Whatever comes of the send, it is never made again: one outcome is recorded, and
 // the call answers with the attempt's receipt.
 // Changed by Sanctuary Computer (quickbooks-mcp-435): a Fault in a 5xx answer to a create is no answer, so the create stays pending.
+// Changed by Sanctuary Computer (quickbooks-mcp-444): an undo's send says its own op and the receipt it undoes, and may clear a field.
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { WriteRuntime } from "../../helpers/register-tool.js";
 import { GuardRefusedError } from "../../http-guard.js";
@@ -17,23 +18,29 @@ import type { Changes } from "./compare/record.js";
 import { pathOf, type GeneralEntityDef, type Rec } from "./family.js";
 import { canonicalId, isSyncToken } from "./reads.js";
 import { cutDiff, turnOffBoth } from "./settle.js";
-import { generalChange, generalError } from "./texts.js";
+import { generalChange, generalError, type GeneralChange } from "./texts.js";
 
 /** One per attempt. QuickBooks may know a repeat by it; nothing here relies on that. */
 export const requestidOf = (key: string): string => sha256Hex(key).slice(0, 40);
 
-/** A write whose intent was taken as `key`. `changes` are a create's fields, or what an update changes of `fetched`; `body` is what is sent. */
+/**
+ * A write whose intent was taken as `key`. `changes` are a create's fields, or what an update changes of `fetched`; `body` is what is sent.
+ * `op` is the wire's: `as` is what the answer calls it, an undo's own, and `undoOf` the receipt it undoes. `clearing` when the body is the
+ * whole record of an entity whose updates are sparse.
+ */
 export type SendContext = {
   runtime: WriteRuntime;
   tools: ChangeTools;
   company: string;
   entity: GeneralEntityDef;
   op: "create" | "update";
+  as: GeneralChange["op"];
+  undoOf: string | null;
   fetched: Rec | null;
   changes: Changes;
   body: Rec;
   key: string;
-  clearing: false;
+  clearing: boolean;
 };
 
 const FAULT_CODE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -80,7 +87,7 @@ function read({ entity: def, op, fetched, changes, body }: SendContext, answer: 
 
 /** Step 10, in the call that asked for the intent. */
 export async function sendGeneral(ctx: SendContext): Promise<CallToolResult> {
-  const { runtime, tools, company, entity: def, op, changes, body, key, clearing } = ctx;
+  const { runtime, tools, company, entity: def, op, as, undoOf, changes, body, key, clearing } = ctx;
   const { cfg } = runtime;
   const { registry, sw, kit } = tools;
   // Nothing left the process, so nothing is recorded: an update's intent settles as failed, a create's stays pending.
@@ -119,11 +126,11 @@ export async function sendGeneral(ctx: SendContext): Promise<CallToolResult> {
             receipt: key,
             company,
             entity: def.entity,
-            op,
+            op: as,
             id: said.id,
             sync_token: said.outcome.sync_token_after as string,
             fields: Object.keys(changes).sort(),
-            undo_of: null,
+            undo_of: undoOf,
             settled_by: null,
             diff: said.outcome.diff,
             note: null,

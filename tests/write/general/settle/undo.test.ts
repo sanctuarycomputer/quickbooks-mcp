@@ -1,0 +1,429 @@
+// Sanctuary Computer (quickbooks-mcp-444): the undo entry sends, contract 1.4 §24 and §27 (docs/contracts/quickbooks.md in Stacksbot):
+// each kind's one POST and its intent, the build step and the rules it still passes, a clear, and a reversal's second read of its original.
+import { describe, expect, it, jest } from '@jest/globals';
+import { existsSync, rmSync, writeFileSync } from 'fs';
+import { basename } from 'path';
+import { CLEAR } from '../../../../src/write/general/compare/record.js';
+import type { BuildInput, GeneralEntityDef } from '../../../../src/write/general/family.js';
+import { ENTITIES as MONEY } from '../../../../src/write/general/money/index.js';
+import type { UndoPlan } from '../../../../src/write/general/path.js';
+import type { Rec } from '../../../../src/write/general/rules/index.js';
+import { createKit } from '../../../../src/write/kit.js';
+import { contractEntity, generalCall, qboPath, STAMP_NOW, writeRig } from '../../write-rig.js';
+import { OK } from './settle-rig.js';
+import { attemptOf, digestsOf, found, KINDS, lineOf, PURCHASE_6102, reasonOf, taken, textOf, undoFixture, undoing, VENDOR_5102, type Kind } from './undo-rig.js';
+
+jest.setTimeout(30000);
+const rig = writeRig();
+const ALL: Kind[] = ['restore', 'inactivate', 'reverse'];
+const FAULT = { answer: { status: 500, body: JSON.stringify({ Fault: { Error: [{ code: '10000', Message: 'm' }], type: 'SystemFault' } }) } };
+const STUCK = "The switch file couldn't be deleted; delete it by hand.";
+const OFF = 'Writes are switched off.';
+const bodies = (): Rec[] => rig.posts().map((post) => JSON.parse(post.body));
+/** `plan` answering these fields. */
+const giving = (fields: Rec, entity?: string): UndoPlan => async () => ({ ok: true, fields, ...(entity === undefined ? {} : { entity }) });
+/** The entity, its step's inputs kept; `then` changes what it answers. */
+function watched(name: string, then: (fields: Rec) => Rec = (fields) => fields, stepFields: string[] = []): { def: GeneralEntityDef; inputs: BuildInput[] } {
+  const inputs: BuildInput[] = [];
+  const def = contractEntity(name, async (input) => {
+    inputs.push(input);
+    return { ok: true, fields: then(input.fields), query: {} };
+  });
+  return { def: { ...def, stepFields: [...def.stepFields, ...stepFields] }, inputs };
+}
+
+describe('each kind is sent once, under its own op (A2.1)', () => {
+  const REQUEST = { cmd: 'intent', company: 'garden3d', family: 'general' };
+  const INTENTS: Record<Kind, Rec> = {
+    restore: { entity: 'Purchase', op: 'restore', id: '6101', sync_token: '6', fields: ['EntityRef'], before: { EntityRef: { value: '5101', type: 'Vendor' } }, after: {} },
+    inactivate: { entity: 'Vendor', op: 'inactivate', id: '5102', sync_token: '0', fields: ['Active'], before: { Active: true }, after: { Active: false } },
+    reverse: { entity: 'JournalEntry', op: 'reverse', id: null, sync_token: null, fields: ['Line', 'PrivateNote', 'TxnDate'], before: {}, after: KINDS.reverse.plan.fields },
+  };
+  const PATHS: Record<Kind, string> = { restore: 'purchase', inactivate: 'vendor', reverse: 'journalentry' };
+
+  it.each(ALL)('a %s', async (kind) => {
+    const { g, run, given, key, files } = undoing(rig, kind);
+    const { attempt, fixture } = KINDS[kind];
+    expect(await run()).toEqual(undoFixture(fixture));
+    expect(rig.posts().map(qboPath)).toEqual([PATHS[kind]]);
+    const { fields, after } = INTENTS[kind] as { fields: string[]; after: Rec };
+    expect(g.intents()).toEqual([{ ...REQUEST, ...INTENTS[kind], digests: digestsOf(after, fields), reason: 'Fixture write for contract 1.4', undo_of: attempt.intent.key }]);
+    expect(g.outcomes()).toMatchObject([{ key, result: 'sent', settled_by: null }]);
+    expect(g.cmds().filter((cmd) => cmd !== 'created')).toEqual(['lookup', 'pending', 'undone', 'undone', 'intent', 'outcome']);
+    expect(given).toMatchObject([{ op: kind, attempt, stored: { Id: kind === 'restore' ? '6101' : attempt.id_after }, prefs: { bookCloseDate: '2026-10-31' } }]);
+    expect(files()).toEqual([true, true]);
+  });
+
+  it('what the plan is given is its own: writing on it changes neither the check nor the body', async () => {
+    const { run } = undoing(rig, 'restore', {}, {
+      plan: async ({ stored, attempt }) => {
+        stored.PaymentType = 'x';
+        stored.SyncToken = '99';
+        attempt.intent.fields.length = 0;
+        attempt.intent.key = 'x';
+        return { ok: true, fields: { EntityRef: CLEAR } };
+      },
+    });
+    expect(await run()).toEqual(undoFixture('restore-sent'));
+    expect(bodies()).toMatchObject([{ PaymentType: 'CreditCard', SyncToken: '6' }]);
+  });
+
+  it('the plan’s by-id read is the call’s own', async () => {
+    const read: unknown[] = [];
+    const { run } = undoing(rig, 'restore', {}, { plan: async ({ readById }) => (read.push(await readById('class', '5401')), { ok: true, fields: { EntityRef: CLEAR } }) });
+    await run();
+    expect(read).toMatchObject([{ kind: 'found', record: { Id: '5401' } }]);
+  });
+
+  it('ids the plan gives are sent as QuickBooks stores them', async () => {
+    const { run } = undoing(rig, 'restore', {}, { plan: giving({ EntityRef: { value: '05102', type: 'Vendor' } }) });
+    await run();
+    expect(bodies()).toMatchObject([{ EntityRef: { value: '5102', type: 'Vendor' } }]);
+  });
+});
+
+it('a plan’s undefined field is none: the rules judge the record as it is sent', async () => {
+  const { def, inputs } = watched('Purchase');
+  const { run } = undoing(rig, 'restore', {}, { defs: [def], plan: giving({ EntityRef: CLEAR, TxnDate: undefined }) });
+  expect(await run()).toEqual(undoFixture('restore-sent'));
+  expect(Object.keys(inputs[0].fields)).toEqual(['EntityRef']);
+});
+
+describe('the build step (A2.2)', () => {
+  it('a reversal runs the reversing entity’s, as a create, and never the original’s', async () => {
+    const [original, reversing] = [watched('Purchase'), watched('JournalEntry')];
+    const { run } = undoing(rig, 'reverse', {}, { defs: [original.def, reversing.def] });
+    expect(await run()).toEqual(undoFixture('reverse-purchase-cash-sent'));
+    expect(original.inputs).toEqual([]);
+    expect(reversing.inputs).toMatchObject([{ op: 'create', fetched: null, fields: KINDS.reverse.plan.fields }]);
+  });
+
+  it.each<[Kind, string]>([
+    ['restore', 'Purchase'],
+    ['inactivate', 'Vendor'],
+  ])('a %s runs the record’s, as an update', async (kind, name) => {
+    const { def, inputs } = watched(name);
+    await undoing(rig, kind, {}, { defs: [def] }).run();
+    expect(inputs).toMatchObject([{ op: 'update', fields: KINDS[kind].plan.fields, fetched: { Id: kind === 'restore' ? '6101' : '5102' } }]);
+  });
+
+  it('a field the step adds is sent and receipted', async () => {
+    const { def } = watched('JournalEntry', (fields) => ({ ...fields, Adjustment: false }), ['Adjustment']);
+    const { g, run } = undoing(rig, 'reverse', {}, { defs: [def] });
+    await run();
+    expect(bodies()).toMatchObject([{ Adjustment: false }]);
+    expect(g.intents()[0].fields).toEqual(['Adjustment', 'Line', 'PrivateNote', 'TxnDate']);
+  });
+});
+
+describe('the switches, the sweep and the rules (A2.3)', () => {
+  it.each<[string, Kind, ('switchPath' | 'generalPath')[]]>([
+    ['categorize’s', 'restore', ['switchPath']],
+    ['the general', 'inactivate', ['generalPath']],
+    ['either', 'reverse', ['switchPath', 'generalPath']],
+  ])('without %s switch file it still sends', async (_name, kind, gone) => {
+    const { g, run } = undoing(rig, kind);
+    gone.forEach((path) => rmSync(g[path]));
+    expect(await run()).toEqual(undoFixture(KINDS[kind].fixture));
+    expect(rig.posts()).toHaveLength(1);
+  });
+
+  it('an unclean sweep stamp is write:sweep, and nothing is asked of anything', async () => {
+    const { g, run } = undoing(rig, 'restore');
+    writeFileSync(g.stampPath, '{}');
+    expect(reasonOf(await run())).toBe('reason: write:sweep');
+    expect([g.cmds(), g.gets()]).toEqual([[], []]);
+  });
+
+  it('a company whose call can’t open answers its reason', async () => {
+    const { g, run } = undoing(rig, 'restore');
+    rig.stacks.handler = () => ({ status: 500, body: '' });
+    const result = await run();
+    expect(result.isError).toBe(true);
+    expect([g.cmds(), rig.posts()]).toEqual([[], []]);
+  });
+
+  it.each<[string, Kind, Rec]>([
+    ['closed', 'restore', { TxnDate: '2026-10-31' }],
+    ['masked', 'inactivate', { TaxIdentifier: 'XXXX1234' }],
+    ['stacks-synced', 'inactivate', {}],
+  ])('%s still refuses it', async (rule, kind, over) => {
+    const { g, run } = undoing(rig, kind);
+    if (kind === 'restore') g.edit('Purchase', { SyncToken: '6', EntityRef: { value: '5101' }, ...over });
+    else g.books['vendor/5102'] = { Vendor: { ...VENDOR_5102, ...over } };
+    // Stacks' own open bill for the vendor.
+    if (rule === 'stacks-synced') g.set({ onQuery: () => ({ QueryResponse: { Bill: [{ Id: '1', SyncToken: '0', DocNumber: 'Stacks_1', VendorRef: { value: '5102' }, Balance: 1 }] } }) });
+    expect(reasonOf(await run())).toBe(`reason: write:${rule}`);
+    expect(g.cmds()).not.toContain('intent');
+    expect(rig.posts()).toEqual([]);
+  });
+
+  it('a reversal is judged as one, not as a create: with no date it is write:closed, where a create would take today’s', async () => {
+    const { TxnDate: _date, ...undated } = KINDS.reverse.plan.fields;
+    const { g, run } = undoing(rig, 'reverse', {}, { plan: giving(undated, 'JournalEntry') });
+    expect(reasonOf(await run())).toBe('reason: write:closed');
+    expect(g.intents()).toEqual([]);
+    expect(rig.posts()).toEqual([]);
+  });
+});
+
+describe('the cap is never an undo’s (A2.4)', () => {
+  it('write:cap for an undo is an answer off its row: write:receipt-failed', async () => {
+    const { run } = undoing(rig, 'restore', { intent: ['intent-cap.json'] });
+    expect(textOf(await run())).toBe('reason: write:receipt-failed\n\nThe receipt command answered not ok; nothing was sent.');
+    expect(rig.posts()).toEqual([]);
+  });
+
+  it('and is still qbo_write’s answer', async () => {
+    const { g } = undoing(rig, 'restore', { intent: ['intent-cap.json'] });
+    expect(reasonOf(await g.call(generalCall('class-create').params))).toBe('reason: write:cap');
+  });
+});
+
+describe('a clear (A2.10)', () => {
+  const CUSTOMER = { Id: '5201', SyncToken: '5', DisplayName: 'Fixture Customer', CompanyName: 'Fixture Customer Co', Notes: 'n', Active: true, Balance: 0 };
+  const attempt = attemptOf({ entity: 'Customer', id: '5201', token: '4', after: { Notes: 'n' } });
+  const customer = (fields: Rec, over: Rec = {}, more: Parameters<typeof undoing>[3] = {}) => {
+    const u = undoing(rig, 'restore', { intent: [taken('quickbooks-write:garden3d:g:customer:5201:5:1')] }, { attempt, plan: giving(fields), ...more });
+    u.g.books['customer/5201'] = { Customer: { ...CUSTOMER, ...over } };
+    // QuickBooks stores the body whole, so a field it leaves out is gone.
+    u.g.set({ post: (call) => ({ status: 200, body: JSON.stringify({ Customer: { ...JSON.parse(call.body), SyncToken: '6' } }) }) });
+    return u;
+  };
+
+  it('on a full-record entity: the whole record without it', async () => {
+    await undoing(rig, 'restore').run();
+    const [body] = bodies();
+    expect(body).toMatchObject({ Id: '6101', SyncToken: '6', sparse: false, PaymentType: 'CreditCard' });
+    expect(body).not.toHaveProperty('EntityRef');
+  });
+
+  it('through the money entities’ own build step: the whole Purchase without it', async () => {
+    const { run } = undoing(rig, 'restore', {}, { defs: [...MONEY] });
+    expect(await run()).toEqual(undoFixture('restore-sent'));
+    expect(bodies()).toMatchObject([{ Id: '6101', SyncToken: '6', sparse: false, PaymentType: 'CreditCard' }]);
+    expect(Object.keys(bodies()[0])).not.toContain('EntityRef');
+    expect(Object.keys(bodies()[0])).toEqual(expect.arrayContaining(['AccountRef', 'Line', 'TxnDate']));
+  });
+
+  it('on a sparse one: the whole record without it, and the step is given CLEAR', async () => {
+    const { def, inputs } = watched('Customer');
+    const { g, run } = customer({ Notes: CLEAR }, {}, { defs: [def] });
+    expect(lineOf(await run())).toMatchObject({ result: 'sent', op: 'restore', fields: ['Notes'] });
+    const { Notes: _cleared, ...kept } = CUSTOMER;
+    expect(bodies()).toEqual([{ ...kept, sparse: false }]);
+    expect(inputs[0].fields.Notes).toBe(CLEAR);
+    expect(g.intents()).toMatchObject([{ fields: ['Notes'], before: { Notes: 'n' }, after: {} }]);
+  });
+
+  it('a restore of a sparse entity that clears nothing goes sparse', async () => {
+    await customer({ Notes: 'old' }).run();
+    expect(bodies()).toEqual([{ Id: '5201', SyncToken: '5', sparse: true, Notes: 'old' }]);
+  });
+
+  it('a Customer’s masked identifier refuses a clear, and only a clear', async () => {
+    const masked = { PrimaryTaxIdentifier: 'XXXX1234' };
+    const { g, run } = customer({ Notes: CLEAR }, masked);
+    expect(reasonOf(await run())).toBe('reason: write:masked');
+    expect(g.cmds()).not.toContain('intent');
+  });
+  it('a Customer’s masked identifier lets a value back', async () => {
+    expect(lineOf(await customer({ Notes: 'old' }, { PrimaryTaxIdentifier: 'XXXX1234' }).run())).toMatchObject({ op: 'restore' });
+    expect(rig.posts()).toHaveLength(1);
+  });
+  it('a clear of a field the record no longer has needs no whole record, so masks refuse nothing', async () => {
+    const two = attemptOf({ entity: 'Customer', id: '5201', token: '4', after: { Notes: 'n', Title: 't' } });
+    const { g, run } = customer({ Notes: 'old', Title: CLEAR }, { PrimaryTaxIdentifier: 'XXXX1234' }, { attempt: two });
+    await run();
+    expect(bodies()).toEqual([{ Id: '5201', SyncToken: '5', sparse: true, Notes: 'old' }]);
+    expect(g.intents()[0].fields).toEqual(['Notes']);
+  });
+  it('a clear of a field the record no longer has, alone, is write:noop', async () => {
+    const { g, run } = customer({ Notes: CLEAR }, { Notes: undefined });
+    expect(reasonOf(await run())).toBe('reason: write:noop');
+    expect(g.cmds()).not.toContain('intent');
+  });
+
+  it('the rules judge the record without the field: an account number cleared is a change of it', async () => {
+    const account = attemptOf({ entity: 'Account', id: '5301', token: '1', after: { AcctNum: '100' } });
+    const { g, run } = undoing(rig, 'restore', {}, { attempt: account, plan: giving({ AcctNum: CLEAR }) });
+    g.edit('Account', { SyncToken: '2', AcctNum: '100' });
+    expect(textOf(await run())).toBe('reason: write:stacks-synced\n\nStacks finds accounts by their number; nothing was sent.');
+  });
+
+  it.each<[string, (fields: Rec) => Rec]>([
+    ['makes a clear the plan didn’t', (fields) => ({ ...fields, CompanyName: CLEAR })],
+    ['drops one it did', () => ({ CompanyName: 'x' })],
+  ])('a step that %s is fork-error, with no intent', async (_name, then) => {
+    const { g, run } = customer({ Notes: CLEAR }, {}, { defs: [watched('Customer', then).def] });
+    expect(reasonOf(await run())).toBe('reason: fork-error');
+    expect(g.cmds()).not.toContain('intent');
+  });
+});
+
+describe('a reversal reads its original again before it sends (A2.11)', () => {
+  const REFUSED = { key: KINDS.reverse.key, result: 'refused', id_after: null, sync_token_after: null, settled_by: null, diff: null, error: null, note: null };
+  /** The second GET of the original finds this. */
+  const second = (book: any, script = {}) => {
+    const u = undoing(rig, 'reverse', script);
+    let gets = 0;
+    u.g.set({
+      onGet: (path) => {
+        if (path !== 'purchase/6102' || ++gets !== 2) return;
+        if (book === undefined) delete u.g.books[path];
+        else u.g.books[path] = book;
+      },
+    });
+    return u;
+  };
+  const MOVED = `reason: write:changed-since\nreceipt: ${KINDS.reverse.key}\n\nThe record changed in QuickBooks while its reversal was being prepared; nothing was sent.`;
+
+  it.each<[string, any]>([
+    ['moved', { Purchase: { ...PURCHASE_6102, SyncToken: '1' } }],
+    ['gone', undefined],
+  ])('one %s since: nothing is sent, and the outcome is refused', async (_name, book) => {
+    const { g, run } = second(book);
+    expect(textOf(await run())).toBe(MOVED);
+    expect(g.outcomes()).toEqual([{ cmd: 'outcome', company: 'garden3d', family: 'general', ...REFUSED }]);
+    expect(g.cmds().slice(-2)).toEqual(['intent', 'outcome']);
+    expect(rig.posts()).toEqual([]);
+  });
+
+  it('one that can’t be read: the read’s own reason, nothing sent, and the outcome is refused', async () => {
+    const { g, run } = second(FAULT);
+    expect(reasonOf(await run())).toBe('reason: http-500');
+    expect(g.outcomes()).toMatchObject([REFUSED]);
+    expect(rig.posts()).toEqual([]);
+  });
+
+  it('the refused outcome not recorded: the same answer, and nothing sent (Review Focus 5)', async () => {
+    const { g, run } = second({ Purchase: { ...PURCHASE_6102, SyncToken: '1' } }, { outcome: [{ answer: { ok: false, reason: 'failed', cause: 'lock' } }] });
+    expect(textOf(await run())).toBe(MOVED);
+    expect(g.outcomes()).toHaveLength(1);
+    expect(rig.posts()).toEqual([]);
+  });
+
+  it('only a reversal does: a restore reads its record once', async () => {
+    const { g, run } = undoing(rig, 'restore');
+    await run();
+    expect(g.gets().filter((path) => path === 'purchase/6101')).toHaveLength(1);
+  });
+});
+
+describe('what its settles find goes with the answer (Review Focus 3)', () => {
+  const { fs } = createKit();
+  const unlink = (async (path: string) => {
+    if (basename(path) === 'write-enabled') throw Object.assign(new Error('no'), { code: 'EPERM' });
+    return fs.unlink(path);
+  }) as typeof fs.unlink;
+  const kit = { fs: { stat: fs.stat, unlink } };
+  /** Purchase 6101's payee fill, unanswered; what QuickBooks holds has the payee and something else asked of it. */
+  const lost = attemptOf({ result: 'unknown', minutes: 20, after: { EntityRef: { value: '5101', type: 'Vendor' }, PrivateNote: 'asked' } });
+  const landed = { ...attemptOf({ after: lost.intent.after as Rec }), result: 'sent-diff' };
+  const plan = giving({ EntityRef: CLEAR, PrivateNote: CLEAR });
+  const own = (script = {}) => {
+    const u = undoing(rig, 'restore', { lookup: [found(lost), found(landed)], outcome: [OK, OK], ...script }, { attempt: lost, plan });
+    u.g.edit('Purchase', { SyncToken: '6', EntityRef: { value: '5101', type: 'Vendor' }, PrivateNote: 'other' });
+    return u;
+  };
+
+  it('its own attempt settled sent-diff turns both switches off, and the undo goes on and says so', async () => {
+    const { g, run, files } = own();
+    const result = await run();
+    // `writes_off` is the send's own deletion: the settle's is told after the data item.
+    expect(lineOf(result)).toMatchObject({ result: 'sent', op: 'restore', writes_off: false });
+    expect(result.content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${OFF}` }]);
+    expect(g.outcomes()).toMatchObject([{ key: lost.intent.key, result: 'sent-diff' }, { result: 'sent' }]);
+    expect(files()).toEqual([false, false]);
+    expect(rig.posts()).toHaveLength(1);
+  });
+
+  it('a switch file that can’t be deleted is told after a sent undo', async () => {
+    const { g, run } = own();
+    await g.start(kit);
+    const { content } = await run();
+    expect(content[1]).toEqual({ type: 'text', text: `WARNING: ${STUCK}` });
+  });
+
+  /** Its own attempt settled sent-diff, with a file stuck unless `over` says otherwise, then a plan that ends the undo. */
+  const ended = async (plan: UndoPlan, over: Parameters<ReturnType<typeof own>['g']['start']>[0] = kit): Promise<string> => {
+    const u = undoing(rig, 'restore', { lookup: [found(lost), found(landed)] }, { attempt: lost, plan });
+    u.g.edit('Purchase', { SyncToken: '6', EntityRef: { value: '5101', type: 'Vendor' }, PrivateNote: 'other' });
+    await u.g.start(over);
+    return textOf(await u.run());
+  };
+  it('and after one the plan refuses', async () => {
+    expect(await ended(async () => ({ ok: false, reason: 'write:no-reversal', detail: { case: 'linked' } }))).toBe(`${textOf(undoFixture('no-reversal-linked'))} ${STUCK}`);
+  });
+
+  it('both files deleted, and the plan refuses: the refusal says so', async () => {
+    expect(await ended(async () => ({ ok: false, reason: 'write:no-reversal', detail: { case: 'linked' } }), {})).toBe(`${textOf(undoFixture('no-reversal-linked'))} ${OFF}`);
+  });
+
+  it('and after one that throws', async () => {
+    const text = await ended(async () => {
+      throw new Error('a bug');
+    });
+    expect(text).toMatch(/^reason: fork-error\n/);
+    expect(text.endsWith(` ${STUCK}`)).toBe(true);
+    expect(rig.posts()).toEqual([]);
+  });
+
+  it('a file the first settle left and the second deleted is told as deleted', async () => {
+    let refusals = 1;
+    const once = (async (path: string) => {
+      if (basename(path) === 'write-enabled' && refusals-- > 0) throw Object.assign(new Error('no'), { code: 'EPERM' });
+      return fs.unlink(path);
+    }) as typeof fs.unlink;
+    const other = attemptOf({ n: 2, result: 'unknown', minutes: 20, after: lost.intent.after as Rec });
+    const { g, run, files } = own({ pending: [{ answer: { ok: true, intents: [other] } }], outcome: [OK, OK, OK] });
+    await g.start({ fs: { stat: fs.stat, unlink: once } });
+    const { content } = await run();
+    expect(g.outcomes()).toMatchObject([{ key: lost.intent.key, result: 'sent-diff' }, { key: other.intent.key, result: 'sent-diff' }, { result: 'sent' }]);
+    expect(files()).toEqual([false, false]);
+    expect(content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${OFF}` }]);
+  });
+
+  it.each([
+    ['stuck', kit.fs, STUCK],
+    ['deleted', fs, OFF],
+  ])('a settle that throws after it turned writes off tells it too: %s', async (_name, files, said) => {
+    const one = { ...lost, intent: { ...lost.intent } };
+    const two = attemptOf({ n: 2, result: 'unknown', minutes: 20, after: lost.intent.after as Rec });
+    const u = undoing(rig, 'inactivate', { pending: [{ answer: { ok: true, intents: [one, two] } }], outcome: [OK, OK] });
+    u.g.edit('Purchase', { SyncToken: '6', EntityRef: { value: '5101', type: 'Vendor' }, PrivateNote: 'other' });
+    // The clock throws once the first settle has turned writes off: the second settle never returns.
+    const wall = () => {
+      if (!existsSync(u.g.generalPath)) throw new Error('a bug after the deletion');
+      return STAMP_NOW;
+    };
+    await u.g.start({ fs: files, wall });
+    const text = textOf(await u.run());
+    expect(text).toMatch(/^reason: fork-error\n/);
+    expect(text.endsWith(` ${said}`)).toBe(true);
+    expect(u.g.outcomes()).toMatchObject([{ key: one.intent.key, result: 'sent-diff' }]);
+    expect(rig.posts()).toEqual([]);
+  });
+
+  it.each([
+    ['stuck', kit, STUCK],
+    ['deleted', {}, OFF],
+  ])('another attempt’s settle tells it too: %s', async (_name, over, said) => {
+    const other = { ...lost, intent: { ...lost.intent } };
+    const u = undoing(rig, 'inactivate', { pending: [{ answer: { ok: true, intents: [other] } }], outcome: [OK, OK] });
+    u.g.edit('Purchase', { SyncToken: '6', EntityRef: { value: '5101', type: 'Vendor' }, PrivateNote: 'other' });
+    await u.g.start(over);
+    const { content } = await u.run();
+    expect(content[1]).toEqual({ type: 'text', text: `WARNING: ${said}` });
+  });
+});
+
+it('a restore that names a vendor QuickBooks refuses now: its Fault is write:failed, with the receipt (Review Focus 4)', async () => {
+  const { g, run, key } = undoing(rig, 'restore', {}, { plan: giving({ EntityRef: { value: '5199', type: 'Vendor' } }) });
+  g.set({ post: () => ({ status: 400, body: JSON.stringify({ Fault: { Error: [{ code: '610', Message: 'made inactive' }], type: 'ValidationFault' } }) }) });
+  const text = textOf(await run());
+  expect(text).toContain('reason: write:failed');
+  expect(text).toContain(`receipt: ${key}`);
+  expect(g.outcomes()).toMatchObject([{ key, result: 'failed', error: { code: '610' } }]);
+  expect(bodies()).toMatchObject([{ EntityRef: { value: '5199' } }]);
+});
