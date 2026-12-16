@@ -1,7 +1,7 @@
 // Sanctuary Computer (quickbooks-mcp-443): the write check's general part, contract 1.4 §29 (docs/contracts/quickbooks.md in Stacksbot): the
 // dry run on the newest Vendor, and the settling of the general writes that had no answer, each through the started server.
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { stat } from 'fs/promises';
 import { join } from 'path';
 import { fakePath, REALMS } from '../helpers/server.js';
@@ -46,11 +46,20 @@ function checking(script: GeneralScript = {}, more: { kit?: Partial<WriteKit>; v
   const families = testFamilies(contractEntity('Vendor'), contractEntity('Purchase'));
   const mode = writeMode(kit, families);
   const entities = new Map([...families.list.entities, ...families.money.entities].map((def) => [def.entity, def]));
-  const own = writeCheckTool({ sw: mode.sw, kit: mode.kit, guard: () => undefined, inGeneral: mode.inGeneral, entities, ...more.tools });
+  const scoped: string[] = [];
+  const inGeneral: CheckTools['inGeneral'] = async (fn) => {
+    const from = statements.length;
+    const answer = await mode.inGeneral(fn);
+    scoped.push(...statements.slice(from));
+    return answer;
+  };
+  const own = writeCheckTool({ sw: mode.sw, kit: mode.kit, guard: () => undefined, inGeneral, entities, ...more.tools });
   const tools = more.tools === undefined ? mode.tools : mode.tools.map((tool) => (tool.name === own.name ? own : tool));
   return {
     w,
     statements,
+    /** The queries asked under the general rules, when `tools` is given. */
+    scoped,
     files: (): boolean[] => [w.switchPath, generalPath].map((path) => existsSync(path)),
     cmds: (): string[] => (w.general.requests() as Json[]).map(({ cmd, family }) => (family === 'general' ? `general ${cmd}` : cmd)),
     outcomes: (): Json[] => (w.general.requests() as Json[]).filter(({ cmd }) => cmd === 'outcome'),
@@ -101,6 +110,12 @@ describe('the dry run', () => {
         company: 'garden3d',
       },
     ]);
+  });
+  it('the Vendor is read under the general rules, the expense isn’t', async () => {
+    const c = checking({}, { tools: { generalDry: () => ({ answer: 'allowed-with-capability', rule: 'write-update', form: 'update', text: '', url: '' }) } });
+    await c.run();
+    expect(c.statements).toHaveLength(2);
+    expect(c.scoped).toEqual([VENDOR_Q]);
   });
   it('a body that isn’t the Vendor (it has no SyncToken to send): write:diff', async () => {
     const { SyncToken: _token, ...bare } = VENDOR;
@@ -219,6 +234,30 @@ describe('the settling', () => {
     const c = checking({ pending: [pending(lost(30))] }, { tools: { entities: { get: () => { throw new Error('a bug'); } } as never } });
     holds(c.w);
     expect((await c.run()).content[0].text.split('\n')[0]).toBe('reason: fork-error');
+  });
+});
+
+describe('of two failures the lower row answers', () => {
+  const { SyncToken: _token, ...bare } = VENDOR;
+  const DIFFERS = { vendors: { QueryResponse: { Vendor: [bare] } } };
+  const REFUSED = { vendors: { QueryResponse: { Vendor: [{ ...VENDOR, Id: 5101 }] } } };
+  const NO_DRY = { kit: { dry: (() => ({ answer: 'refuse', rule: 'write-update' })) as any } };
+  const old = attemptOf({ minutes: DAY, result: null });
+  const UNKNOWN: GeneralScript = { pending: [pending(old)], outcome: [OK], lookup: [found({ ...old, result: 'unknown' })] };
+  const stale = (w: World): void => copyFileSync(fakePath('sweep-stamp/stale.json'), w.stampPath);
+  const off = (w: World): void => rmSync(w.switchPath);
+  it.each<[string, GeneralScript, Parameters<typeof checking>[1], (w: World) => void, string]>([
+    ['a general pending not ok (2), a stale stamp (3)', { pending: [NOT_OK] }, {}, stale, 'The receipt command answered not ok while settling general writes.'],
+    ['a stale stamp (3), a Vendor that differs (9)', {}, DIFFERS, stale, 'reason: write:sweep'],
+    ['a Vendor that differs (9), categorize’s dry decision (10)', {}, { ...DIFFERS, ...NO_DRY }, () => {}, "The general dry run's built body differs from the fetched Vendor."],
+    ['a Vendor the guard refuses (9), categorize’s dry decision (10)', {}, { ...REFUSED, ...NO_DRY }, () => {}, "The guard's dry decision refused the general dry run's built body."],
+    ['categorize’s dry decision (10), a day-old unknown (11)', UNKNOWN, NO_DRY, () => {}, 'reason: fork-error'],
+    ['a day-old unknown (11), the switch off (12)', UNKNOWN, {}, off, "A general write's result is still unknown 24 hours on."],
+  ])('%s', async (_name, script, more, breakIt, said) => {
+    const c = checking(script, more);
+    c.w.books['purchase/6101'] = { answer: { status: 500, body: '{}' } };
+    breakIt(c.w);
+    expect((await c.run()).content[0].text.split('\n')).toContain(said);
   });
 });
 
