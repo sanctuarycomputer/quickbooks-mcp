@@ -1,5 +1,6 @@
 // Sanctuary Computer (quickbooks-mcp-433): write mode's list with the general families on it, and `qbo_write` as the SDK registers it,
 // contract 1.4 §22 (docs/contracts/quickbooks.md in Stacksbot).
+// Changed by Sanctuary Computer (quickbooks-mcp-443): what the undo tools are made with.
 import { describe, expect, it, jest } from '@jest/globals';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { readFileSync } from 'fs';

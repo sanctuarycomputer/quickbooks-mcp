@@ -1,5 +1,6 @@
 // Sanctuary Computer (quickbooks-mcp-433): the general tools write mode lists, made from the families' own files, contract 1.4 §22
 // (docs/contracts/quickbooks.md in Stacksbot). A family that holds what it doesn't name, or what the contract doesn't, stops the start.
+// Changed by Sanctuary Computer (quickbooks-mcp-443): a family file's `UNDO_CREATE` reaches the undo tools.
 import { WRITE_TOOLS, type WriteTool } from "../../allowlist.js";
 import { checkFamilies, checkNames, type Family, type GeneralEntityDef, type GeneralFamilies, type UndoServer } from "./family.js";
 import * as list from "./list/index.js";

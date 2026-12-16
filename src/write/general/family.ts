@@ -1,6 +1,7 @@
 // Sanctuary Computer (quickbooks-mcp-433): what a family of general entities gives the write path, contract 1.4 §22 and §24
 // (docs/contracts/quickbooks.md in Stacksbot), and the checks start runs on what the families hold. 434 and 435 fill the list and money
 // families, 436, 443 and 444 the undo one, each in its own index file. The path sends; a build step never does.
+// Changed by Sanctuary Computer (quickbooks-mcp-443): a family may hold its own undo of a create, and the undo tools are made from `UndoServer`.
 import { z } from "zod";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { WriteTool } from "../../allowlist.js";

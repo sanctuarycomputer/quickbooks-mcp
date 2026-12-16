@@ -154,10 +154,19 @@ describe("an update's undo", () => {
     nothingSent(u.g);
   });
 
-  it('a before payee that is an employee: write:no-reversal, with the by-hand steps', async () => {
-    const was = attemptOf({ token: '4', before: { EntityRef: { value: '9', name: 'Ann', type: 'Employee' } }, sync_token_after: '5' });
+  it.each<[string, Rec]>([
+    ['that is an employee', { name: 'Ann', type: 'Employee' }],
+    ['of no type', {}],
+  ])('a before payee %s: write:no-reversal, with the by-hand steps', async (_name, over) => {
+    const was = attemptOf({ token: '4', before: { EntityRef: { value: '9', ...over } }, sync_token_after: '5' });
     const u = undoTool(rig, was, NEXT);
     expect(await u.undo()).toEqual(undoFixture('no-reversal-restore-payee'));
+    nothingSent(u.g);
+  });
+  it('a before payee that is an employee, and the payee changed since: write:changed-since comes first (D3)', async () => {
+    const u = undoTool(rig, attemptOf({ token: '4', before: { EntityRef: { value: '9', type: 'Employee' } }, sync_token_after: '5' }), NEXT);
+    u.g.edit('Purchase', { SyncToken: '6', EntityRef: { value: '5102', type: 'Vendor' } });
+    expect(await u.undo()).toEqual(undoFixture('changed-since'));
     nothingSent(u.g);
   });
   it.each<[string, string | undefined, string]>([
