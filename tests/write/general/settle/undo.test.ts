@@ -1,7 +1,7 @@
 // Sanctuary Computer (quickbooks-mcp-444): the undo entry sends, contract 1.4 §24 and §27 (docs/contracts/quickbooks.md in Stacksbot):
 // each kind's one POST and its intent, the build step and the rules it still passes, a clear, and a reversal's second read of its original.
 import { describe, expect, it, jest } from '@jest/globals';
-import { rmSync, writeFileSync } from 'fs';
+import { existsSync, rmSync, writeFileSync } from 'fs';
 import { basename } from 'path';
 import { CLEAR } from '../../../../src/write/general/compare/record.js';
 import type { BuildInput, GeneralEntityDef } from '../../../../src/write/general/family.js';
@@ -9,7 +9,7 @@ import { ENTITIES as MONEY } from '../../../../src/write/general/money/index.js'
 import type { UndoPlan } from '../../../../src/write/general/path.js';
 import type { Rec } from '../../../../src/write/general/rules/index.js';
 import { createKit } from '../../../../src/write/kit.js';
-import { contractEntity, generalCall, qboPath, writeRig } from '../../write-rig.js';
+import { contractEntity, generalCall, qboPath, STAMP_NOW, writeRig } from '../../write-rig.js';
 import { OK } from './settle-rig.js';
 import { attemptOf, digestsOf, found, KINDS, lineOf, PURCHASE_6102, reasonOf, taken, textOf, undoFixture, undoing, VENDOR_5102, type Kind } from './undo-rig.js';
 
@@ -382,6 +382,27 @@ describe('what its settles find goes with the answer (Review Focus 3)', () => {
     expect(g.outcomes()).toMatchObject([{ key: lost.intent.key, result: 'sent-diff' }, { key: other.intent.key, result: 'sent-diff' }, { result: 'sent' }]);
     expect(files()).toEqual([false, false]);
     expect(content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${OFF}` }]);
+  });
+
+  it.each([
+    ['stuck', kit.fs, STUCK],
+    ['deleted', fs, OFF],
+  ])('a settle that throws after it turned writes off tells it too: %s', async (_name, files, said) => {
+    const one = { ...lost, intent: { ...lost.intent } };
+    const two = attemptOf({ n: 2, result: 'unknown', minutes: 20, after: lost.intent.after as Rec });
+    const u = undoing(rig, 'inactivate', { pending: [{ answer: { ok: true, intents: [one, two] } }], outcome: [OK, OK] });
+    u.g.edit('Purchase', { SyncToken: '6', EntityRef: { value: '5101', type: 'Vendor' }, PrivateNote: 'other' });
+    // The clock throws once the first settle has turned writes off: the second settle never returns.
+    const wall = () => {
+      if (!existsSync(u.g.generalPath)) throw new Error('a bug after the deletion');
+      return STAMP_NOW;
+    };
+    await u.g.start({ fs: files, wall });
+    const text = textOf(await u.run());
+    expect(text).toMatch(/^reason: fork-error\n/);
+    expect(text.endsWith(` ${said}`)).toBe(true);
+    expect(u.g.outcomes()).toMatchObject([{ key: one.intent.key, result: 'sent-diff' }]);
+    expect(rig.posts()).toEqual([]);
   });
 
   it.each([

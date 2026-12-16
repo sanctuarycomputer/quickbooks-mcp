@@ -343,15 +343,23 @@ function plannedEntity(op: UndoGiven["op"], { entity, fields: asked }: GeneralAt
   return whole ? entity : undefined;
 }
 
-/** Steps 2 to 14, in the call. `told` is given what each settle did to the switches. */
-async function undoSteps(company: string, { receipt, reason, confirm_id: confirmId }: UndoParams, plan: UndoPlan, deps: PathDeps, told: (switches: Switches | null) => void): Promise<CallToolResult> {
-  const ctx = settleContext(company, deps);
+/** Steps 2 to 14, in the call. `told` is given what each settle does to the switches as it does it, so a settle that throws after is told too. */
+async function undoSteps(company: string, { receipt, reason, confirm_id: confirmId }: UndoParams, plan: UndoPlan, deps: PathDeps, told: (switches: Switches) => void): Promise<CallToolResult> {
+  const base = settleContext(company, deps);
+  const ctx: SettleContext = {
+    ...base,
+    turnOffBoth: async () => {
+      const switches = await base.turnOffBoth();
+      told(switches);
+      return switches;
+    },
+  };
   const { door, wall, entities } = ctx;
 
   // Steps 2 and 3.
   let attempt = await lookUp(door, company, receipt);
   if (attempt.ok && isOpen(attempt) && isOld(attempt, wall)) {
-    told(await settleOne(attempt, ctx));
+    await settleOne(attempt, ctx);
     attempt = await lookUp(door, company, receipt);
   }
   if (!attempt.ok) return refused(attempt);
@@ -369,7 +377,6 @@ async function undoSteps(company: string, { receipt, reason, confirm_id: confirm
   // Step 6.
   const settled = await settlePending(ctx);
   if (!settled.ok) return refused(settled);
-  told(settled);
 
   // Step 7.
   for (const of of [{ key: receipt }, { entity: intent.entity, id }]) {
@@ -419,8 +426,8 @@ export async function runUndo(company: string, params: UndoParams, plan: UndoPla
   return opened(company, deps, async () => {
     let tail: string | undefined;
     // The last settle that touched the switches says how they are, whatever the call answers: `writes_off` is the send's own deletion only.
-    const told = (switches: Switches | null): void => {
-      if (switches !== null && (switches.off || switches.tail !== undefined)) tail = switches.tail ?? SWITCH_TAIL.deleted;
+    const told = (switches: Switches): void => {
+      tail = switches.tail ?? SWITCH_TAIL.deleted;
     };
     const result = await caught(() => undoSteps(company, params, plan, deps, told));
     return tail === undefined ? result : withTail(result, tail);
