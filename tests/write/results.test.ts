@@ -388,6 +388,11 @@ describe('withTailOnce (528)', () => {
     expect(withTailOnce(withTail(r, 'Z.'), 'X y.').content).toEqual([...r.content, { type: 'text', text: 'WARNING: Z.' }, { type: 'text', text: 'WARNING: X y.' }]);
     expect(withTailOnce(writeError('write:stale', { receipt: KEY }, 'AX y.'), 'X y.')).toEqual(withTail(writeError('write:stale', { receipt: KEY }, 'AX y.'), 'X y.'));
     expect(text.endsWith('X y.')).toBe(false);
+    // Changed by Sanctuary Computer (quickbooks-mcp-528), finals FA3 and FB3: only the last item is read, and only whole.
+    const earlier = withTail(withTail(r, 'X y.'), 'Z.');
+    expect(withTailOnce(earlier, 'X y.').content).toEqual([...earlier.content, { type: 'text', text: 'WARNING: X y.' }]);
+    const near = withTail(r, 'A X y.');
+    expect(withTailOnce(near, 'X y.')).toEqual(withTail(near, 'X y.'));
   });
   it('a success’s data item is never its WARNING: item, though its text reads as one (528 task-1 T1-1)', () => {
     const lone = { content: [{ type: 'text' as const, text: 'WARNING: X y.' }] };

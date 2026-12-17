@@ -265,6 +265,24 @@ describe('settlePending', () => {
     expect(s.outcomes()).toMatchObject([{ cmd: 'outcome', result: 'sent-diff' }]);
   });
 
+  // Changed by Sanctuary Computer (quickbooks-mcp-528), final FA2: the switch-off has finished, not only begun, before the outcome is asked.
+  it('both switch files are gone before the outcome is asked, though deleting them is slow (528)', async () => {
+    const { fs } = createKit();
+    const at: number[] = [];
+    const asked: { outcomes?: () => unknown[] } = {};
+    const unlink = (async (path: string) => {
+      await new Promise((done) => setTimeout(done, 300));
+      await fs.unlink(path);
+      at.push(asked.outcomes!().length);
+    }) as typeof fs.unlink;
+    const s = await settling([attempt()], { outcome: [OK] }, { fs: { stat: fs.stat, unlink } });
+    asked.outcomes = s.outcomes;
+    s.w.books['purchase/6101'] = { Purchase: { Id: '6101', SyncToken: '6' } } as any;
+    expect(await s.run()).toEqual({ ...SETTLED, off: true });
+    expect(at).toEqual([0, 0]);
+    expect(s.outcomes()).toMatchObject([{ cmd: 'outcome', result: 'sent-diff' }]);
+  });
+
   it('a failed settle leaves no failure on the call', async () => {
     const { w, run, failure } = await settling([attempt()], { outcome: [OK] });
     w.books['purchase/6101'] = { answer: { status: 500, body: '{}' } } as any;

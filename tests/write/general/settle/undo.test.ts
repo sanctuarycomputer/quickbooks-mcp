@@ -460,6 +460,45 @@ describe('what its settles find goes with the answer (Review Focus 3)', () => {
     expect(result.content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${OFF}` }]);
   });
 
+  // Changed by Sanctuary Computer (quickbooks-mcp-528), finals FB1 and FA1: one file's deletion is enough, whichever file it is.
+  it.each([
+    ['the general file gone before the call, the settle deleted write-enabled', 'generalPath'],
+    ['write-enabled gone before the call, the settle deleted the general file', 'switchPath'],
+  ] as const)('%s: the deleted sentence once (528)', async (_name, gone) => {
+    const { g, run, files } = own();
+    rmSync(g[gone]);
+    const result = await run();
+    expect(lineOf(result)).toMatchObject({ result: 'sent', op: 'restore', writes_off: false });
+    expect(result.content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${OFF}` }]);
+    expect(files()).toEqual([false, false]);
+  });
+
+  // Changed by Sanctuary Computer (quickbooks-mcp-528), final FB2: a deletion beside a stuck file is kept, so a later settle that finds both gone still says it.
+  it('a settle deleted one file and left the other stuck, a person removed it, a later settle found both gone: the deleted sentence (528)', async () => {
+    const other = attemptOf({ n: 2, result: 'unknown', minutes: 20, after: lost.intent.after as Rec });
+    const { g, run, files } = own({ pending: [{ answer: { ok: true, intents: [other] } }], outcome: [OK, OK, OK] });
+    // write-enabled the fork can't delete; once the first settle has turned the general file off, a person removes it by hand.
+    const wall = () => {
+      if (!existsSync(g.generalPath) && existsSync(g.switchPath)) rmSync(g.switchPath);
+      return STAMP_NOW;
+    };
+    await g.start({ ...kit, wall });
+    const result = await run();
+    expect(g.outcomes()).toMatchObject([{ key: lost.intent.key, result: 'sent-diff' }, { key: other.intent.key, result: 'sent-diff' }, { result: 'sent' }]);
+    expect(files()).toEqual([false, false]);
+    expect(result.content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${OFF}` }]);
+  });
+
+  // Changed by Sanctuary Computer (quickbooks-mcp-528), final FB4: the undo's own send is not watched; its deletion is `writes_off`, with no sentence.
+  it('no settle touched a switch, and the undo’s own send sent-diff turned both off: writes_off, no sentence (528)', async () => {
+    const u = undoing(rig, 'restore');
+    storedDiff(u.g);
+    const result = await u.run();
+    expect(lineOf(result)).toMatchObject({ result: 'sent-diff', op: 'restore', writes_off: true });
+    expect(result.content).toHaveLength(1);
+    expect(u.files()).toEqual([false, false]);
+  });
+
   it.each([
     ['stuck', kit, STUCK],
     ['deleted', {}, OFF],
