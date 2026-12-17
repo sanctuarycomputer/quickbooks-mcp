@@ -134,3 +134,10 @@ const YES = { answer: { ok: true, undone: true } };
 function attemptFor(): Rec {
   return attemptOf({ entity: 'JournalEntry', op: 'create', n: 1, after: { TxnDate: '2026-12-01' }, id_after: '6402', sync_token_after: '0' });
 }
+
+it("a payee gone at the build step's read refuses the reversal: write:not-found, nothing sent (spec Refusals and edges)", async () => {
+  const u = reversing(rig, 'journalentry');
+  delete u.g.books['vendor/5101'];
+  expect(reasonOf(await u.undo())).toBe('reason: write:not-found');
+  nothingSent(u.g);
+});

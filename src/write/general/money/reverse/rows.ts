@@ -54,10 +54,13 @@ function centsOf(amount: unknown): number | undefined {
   const cents = number === undefined ? undefined : Math.round(number * 100);
   return cents !== undefined && Number.isSafeInteger(cents) ? cents : undefined;
 }
-/** Whether an amount holds a fraction of a cent, which a journal line in cents can't reverse exactly (spec D5). */
+/**
+ * Whether an amount holds a fraction of a cent, which a journal line in cents can't reverse exactly (spec D5). Exact at any size: a whole-cent
+ * amount is the double nearest its cents over 100, and dividing the rounded cents by 100 gives that same double.
+ */
 function subCent(amount: unknown): boolean {
   const number = numberOf(amount);
-  return number !== undefined && Math.abs(number * 100 - Math.round(number * 100)) > 1e-6;
+  return number !== undefined && Math.round(number * 100) / 100 !== number;
 }
 /** Whether any amount of the original holds a fraction of a cent: its lines', its `CashBack`'s, a Transfer's. */
 export function hasSubCent(stored: Rec): boolean {

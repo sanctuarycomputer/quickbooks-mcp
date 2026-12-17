@@ -4,7 +4,6 @@
 import type { Refusal } from "../../../pre-send.js";
 import type { Rec } from "../../family.js";
 import type { UndoGiven } from "../../path.js";
-import { canonicalId } from "../../reads.js";
 import { listOf, own } from "../../rules/record.js";
 import type { CreateUndo } from "../../undo/index.js";
 import { deposit, hasSubCent, journalEntry, LINKED, MALFORMED, NARROWED, purchase, transfer, type Reversal, type RowInput } from "./rows.js";
@@ -35,6 +34,6 @@ export const reverseCreate: CreateUndo = async ({ attempt: { intent }, stored, p
   if (hasSubCent(stored)) return NARROWED;
   const reversal = await row({ stored, prefs, readById });
   if (!reversal.ok) return reversal;
-  const note = `Reverses ${intent.entity} ${canonicalId(stored.Id)} (Stacksbot, ${intent.key})`;
+  const note = `Reverses ${intent.entity} ${stored.Id} (Stacksbot, ${intent.key})`;
   return { ok: true, entity: reversal.entity, fields: { ...reversal.fields, TxnDate: stored.TxnDate, PrivateNote: note } };
 };

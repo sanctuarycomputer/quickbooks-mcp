@@ -204,3 +204,22 @@ describe('arms the fixtures miss', () => {
     expect(await reverseCreate(given('deposit', of('deposit', { CashBack: 10, TotalAmt: 90 })))).toMatchObject({ ok: false, reason: 'fork-error' });
   });
 });
+
+describe('task review 1', () => {
+  it('a linked record holding a fraction of a cent answers linked: the link is judged before the cents (decision steps 3, 4)', async () => {
+    const stored = of('card', { Line: [el('77', 42.005), el('84', 20)], TotalAmt: 62.005, LinkedTxn: [{ TxnId: '1', TxnType: 'Bill' }] });
+    expect(await reverseCreate(given('card', stored))).toEqual({ ok: false, reason: 'write:no-reversal', detail: { case: 'linked' } });
+  });
+  it('a journal line in a fraction of a cent is outside the row (D5)', async () => {
+    expect(await reverseCreate(given('journalentry', of('journalentry', { Line: [jl('Debit', '77', 30.005), jl('Credit', '35', 30.005)] })))).toEqual(NARROWED);
+  });
+  it.each([148589521.64, 999999999.99, 12345678901.23])('a whole-cent amount of %s is reversed, not read as a fraction of a cent (D5)', async (amount) => {
+    const answer: any = await reverseCreate(given('journalentry', of('journalentry', { Line: [jl('Debit', '77', amount), jl('Credit', '35', amount)] })));
+    expect(answer.ok).toBe(true);
+    expect(answer.fields.Line.map((line: any) => line.Amount)).toEqual([amount, amount]);
+  });
+  it('the note names the stored Id as it is held (decision step 6)', async () => {
+    const answer: any = await reverseCreate(given('journalentry', of('journalentry', { Id: '06402' })));
+    expect(answer.fields.PrivateNote).toMatch(/^Reverses JournalEntry 06402 \(Stacksbot, /);
+  });
+});
