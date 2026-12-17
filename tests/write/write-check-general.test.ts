@@ -251,7 +251,7 @@ describe('of two failures the lower row answers', () => {
   const noClass = (w: World): void => void delete w.books['class/12'];
   /** Categorize's own diff (9): a built body that isn't the expense. */
   const CATEGORIZE_DIFF = { kit: { buildBody: ((t: any, c: any) => ({ ...buildBody(t, c), TotalAmt: 1 })) as any } };
-  /** Categorize's own unknown (11): its one attempt, 30 minutes old, whose refetch answers 500; the subject's own fetch then passes. */
+  /** Categorize's own unknown (11): its one attempt, 60 minutes old and unknown, whose refetch answers 500; the subject's own fetch then passes. */
   const categorizeUnknown: GeneralScript = { 'categorize pending': [{ answer: { ok: true, intents: vector('pending-unknown.json').answer.intents } }] };
   const refetchFails = (): void => {
     // world() sets the rig's answer afresh for each test: only this one's first read of 1001 fails.
@@ -270,6 +270,7 @@ describe('of two failures the lower row answers', () => {
     ['categorize’s class (8), a Vendor that differs (9)', {}, DIFFERS, noClass, 'reason: write:class'],
     ['categorize’s class (8), a Vendor the guard refuses (9)', {}, REFUSED, noClass, 'reason: write:class'],
     ['categorize’s diff (9), then a Vendor that differs (9)', {}, { ...DIFFERS, ...CATEGORIZE_DIFF }, () => {}, 'The built request differs from the expense.'],
+    ['categorize’s diff (9), then a Vendor the guard refuses (9)', {}, { ...REFUSED, ...CATEGORIZE_DIFF }, () => {}, 'The built request differs from the expense.'],
     ['categorize’s unknown (11), then a day-old general one (11)', { ...UNKNOWN, ...categorizeUnknown }, {}, refetchFails, "A change's result is still unknown after its refetch failed."],
     ['a stale stamp (3), a Vendor that differs (9)', {}, DIFFERS, stale, 'reason: write:sweep'],
     ['a Vendor that differs (9), categorize’s dry decision (10)', {}, { ...DIFFERS, ...NO_DRY }, () => {}, "The general dry run's built body differs from the fetched Vendor."],
