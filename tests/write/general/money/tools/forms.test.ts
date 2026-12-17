@@ -58,7 +58,7 @@ describe("the path's own POST (C2.2)", () => {
     const at = join(process.cwd(), 'src/write/general/money');
     // Windows lists `tools\\build.ts`: the names are compared in one spelling.
     const files = (readdirSync(at, { recursive: true }) as string[]).filter((name) => name.endsWith('.ts')).map((name) => name.split(sep).join('/'));
-    expect(files.sort()).toEqual(['index.ts', 'tools/build.ts', 'tools/entities.ts', 'tools/shapes.ts']);
+    expect(files.sort()).toEqual(['index.ts', 'reverse/index.ts', 'reverse/rows.ts', 'tools/build.ts', 'tools/entities.ts', 'tools/shapes.ts']);
     expect(files.filter((name) => /handlers\//.test(readFileSync(join(at, name), 'utf8')))).toEqual([]);
   });
 });
