@@ -163,6 +163,11 @@ describe('readPrefs', () => {
     expect(await prefs({ AccountingInfoPrefs: {} })).toEqual({ ok: true, prefs: { multiCurrency: false, homeCurrency: null, bookCloseDate: undefined }, accountingInfoPrefs: {} });
     expect(await prefs({ AccountingInfoPrefs: {}, CurrencyPrefs: { MultiCurrencyEnabled: 'true', HomeCurrency: { value: 1 } } })).toMatchObject({ prefs: { multiCurrency: false, homeCurrency: null } });
   });
+  it('an empty or blank home currency is not known, as a missing one is (quickbooks-mcp-520)', async () => {
+    for (const value of ['', '   ']) {
+      expect(await prefs({ AccountingInfoPrefs: {}, CurrencyPrefs: { MultiCurrencyEnabled: true, HomeCurrency: { value } } })).toMatchObject({ prefs: { multiCurrency: true, homeCurrency: null } });
+    }
+  });
   it('without AccountingInfoPrefs the close date is not known: fork-error', async () => {
     expect(await prefs({})).toEqual({ ok: false, reason: 'fork-error' });
   });

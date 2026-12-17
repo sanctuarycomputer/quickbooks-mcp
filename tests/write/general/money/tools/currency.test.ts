@@ -37,6 +37,12 @@ describe('in a company with several currencies (C2.6)', () => {
     expect(reasonOf(await call())).toBe('reason: fork-error');
     expect([g.cmds(), rig.posts()]).toEqual([['pending'], []]);
   });
+  it('a create is fork-error when the home currency is empty, as when it is missing (quickbooks-mcp-520)', async () => {
+    const { g, call } = moneyWorld(rig, 'bill-create');
+    g.books.preferences = multi({ HomeCurrency: { value: '' } });
+    expect(reasonOf(await call())).toBe('reason: fork-error');
+    expect([g.cmds(), rig.posts()]).toEqual([['pending'], []]);
+  });
 });
 
 it.each(SIX)('in a company with one currency, a %s create gets none (C2.6)', async (entity) => {

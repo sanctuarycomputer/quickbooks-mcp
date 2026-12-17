@@ -12,6 +12,10 @@ type Case = { name: string; record?: Record<string, unknown>; set?: (g: World) =
 const expense = (detail: Record<string, unknown>) => ({ Id: '1', DetailType: 'AccountBasedExpenseLineDetail', Amount: 42, AccountBasedExpenseLineDetail: { AccountRef: { value: '77' }, ...detail } });
 const journal = (PostingType: string, value: string) => ({ DetailType: 'JournalEntryLineDetail', Amount: 50, JournalEntryLineDetail: { PostingType, AccountRef: { value } } });
 const deposit = (value: string, detail: Record<string, unknown> = {}) => ({ Amount: 75, DepositLineDetail: { AccountRef: { value }, ...detail } });
+/** Journal lines a replacement gives, and the stored ones naming `type` as the first line's payee (quickbooks-mcp-520). */
+const journalLines = [journal('Debit', '77'), journal('Credit', '35')];
+const payeeOf = (type: string) => (g: World): void =>
+  g.edit('JournalEntry', { Line: [{ Id: '0', ...journal('Debit', '77'), JournalEntryLineDetail: { PostingType: 'Debit', AccountRef: { value: '77' }, Entity: { EntityRef: { value: '55' }, Type: type } } }, { Id: '1', ...journal('Credit', '35') }] });
 const receivable = (g: World): void => void (g.books['account/32'] = RECEIVABLE);
 const RECEIVES = 'A line or the record posts to accounts receivable, which Stacks syncs; nothing was sent.';
 const loses = (field: string): string => `The stored lines carry ${field}, which a replacement would lose; nothing was sent.`;
@@ -40,6 +44,10 @@ const CASES: [string, Case][] = [
     'new lines over a billable Purchase line',
     { name: 'purchase-update-line', set: (g) => g.edit('Purchase', { Line: [expense({ BillableStatus: 'Billable' })] }), reason: 'write:line-parts', text: loses('AccountBasedExpenseLineDetail.BillableStatus') },
   ],
+  [
+    'new lines over a Journal Entry line whose payee is an Employee (quickbooks-mcp-520)',
+    { name: 'journalentry-update', record: { Line: journalLines }, set: payeeOf('Employee'), reason: 'write:line-parts', text: loses('JournalEntryLineDetail.Entity') },
+  ],
 ];
 
 describe('refused with nothing sent (C3.1)', () => {
@@ -56,6 +64,13 @@ describe('refused with nothing sent (C3.1)', () => {
 it('new lines over a Purchase line that is only not billable are sent (C3.1)', async () => {
   const { g, call, bodies } = moneyWorld(rig, 'purchase-update-line');
   g.edit('Purchase', { Line: [expense({ BillableStatus: 'NotBillable' })] });
+  expect(resultOf(await call())).toBe('sent');
+  expect(bodies()).toHaveLength(1);
+});
+
+it('new lines over a Journal Entry line whose payee is a Vendor are sent (quickbooks-mcp-520)', async () => {
+  const { g, call, bodies } = moneyWorld(rig, 'journalentry-update', { Line: journalLines });
+  payeeOf('Vendor')(g);
   expect(resultOf(await call())).toBe('sent');
   expect(bodies()).toHaveLength(1);
 });
