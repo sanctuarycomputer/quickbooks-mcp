@@ -135,6 +135,14 @@ describe("an update's undo", () => {
     expect(u.body().Line).toEqual([line(42, { LineNum: 1 })]);
     expect(u.files()).toEqual([true, true]);
   });
+  it('two changed lines: each goes back without its Id (final FA1)', async () => {
+    const two = attemptOf({ before: { Line: [line(42, { Id: '1', LineNum: 1 }), line(8, { Id: '2', LineNum: 2 })] }, after: { Line: [line(50), line(9)] } });
+    const u = undoTool(rig, two, NEXT);
+    u.g.edit('Purchase', { SyncToken: '6', TotalAmt: 59, Line: [line(50, { Id: '7' }), line(9, { Id: '8' })] });
+    u.g.stores({ SyncToken: '7', TotalAmt: 50, Line: [line(42, { Id: '9', LineNum: 1 }), line(8, { Id: '10', LineNum: 2 })] });
+    expect(lineOf(await u.undo())).toMatchObject({ result: 'sent', fields: ['Line'] });
+    expect(u.body().Line).toEqual([line(42, { LineNum: 1 }), line(8, { LineNum: 2 })]);
+  });
   it.each([null, 'x'])('a receipted line that is %j, no object: fork-error, nothing sent', async (bad) => {
     const u = undoTool(rig, attemptOf({ before: { Line: [line(42), bad] }, after: { Line: [line(50)] } }), NEXT);
     u.g.edit('Purchase', { SyncToken: '6', TotalAmt: 50, Line: [line(50, { Id: '7' })] });
@@ -181,6 +189,14 @@ describe("an update's undo", () => {
     u.g.stores({ SyncToken: '4' });
     const result = await u.undo();
     expect(answer === 'sent' ? lineOf(result).result : reasonOf(result)).toBe(answer);
+  });
+  it('a journal’s second line with a before payee that is an employee: write:no-reversal (final FA2)', async () => {
+    const journal = (Amount: number, Entity?: Rec): Rec => ({ DetailType: 'JournalEntryLineDetail', Amount, JournalEntryLineDetail: { PostingType: 'Debit', AccountRef: { value: '77' }, ...(Entity === undefined ? {} : { Entity }) } });
+    const was = attemptOf({ entity: 'JournalEntry', id: '6401', token: '2', sync_token_after: '3', before: { Line: [journal(5), journal(50, { EntityRef: { value: '9' }, Type: 'Employee' })] }, after: { Line: [journal(5), journal(60)] } });
+    const u = undoTool(rig, was, 'quickbooks-write:garden3d:g:journalentry:6401:3:1');
+    u.g.edit('JournalEntry', { SyncToken: '3', Line: [journal(5), journal(60)] });
+    expect(reasonOf(await u.undo())).toBe('reason: write:no-reversal');
+    nothingSent(u.g);
   });
 });
 
@@ -232,6 +248,23 @@ describe("a create's undo is its family's", () => {
     u.g.stores(KINDS[kind].over);
     expect(await u.undo()).toEqual(undoFixture(KINDS[kind].fixture));
     expect(asked).toEqual([`${family} ${kind} ${KINDS[kind].attempt.id_after}`]);
+  });
+});
+
+describe('one family registered, the other not (between 434 and 436; final FA3)', () => {
+  it.each([
+    ['reverse', 'list'],
+    ['inactivate', 'money'],
+  ] as const)('%s with only the %s family’s undo: write:no-reversal, and that undo is not asked', async (kind, family) => {
+    const asked: string[] = [];
+    const hook: UndoPlan = async (given) => {
+      asked.push(given.op);
+      return KINDS[kind].plan as Awaited<ReturnType<UndoPlan>>;
+    };
+    const u = undoTool(rig, KINDS[kind].attempt, KINDS[kind].key, {}, shipped({ [family]: hook }));
+    expect(reasonOf(await u.undo())).toBe('reason: write:no-reversal');
+    expect(asked).toEqual([]);
+    nothingSent(u.g);
   });
 });
 

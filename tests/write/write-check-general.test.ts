@@ -152,6 +152,14 @@ describe('the settling', () => {
     expect(c.outcomes()).toMatchObject([{ key: lost(30).intent.key, result: 'sent' }, { key: create.intent.key, result: 'sent', id_after: '5102', settled_by: 'read' }]);
     expect(c.files()).toEqual([true, true]);
   });
+  it('an update QuickBooks gave a name it didn’t send settles sent by the mode’s own compare, and writes stay on (final FB1)', async () => {
+    const card = lost(30, { after: { AccountRef: { value: '36' } } });
+    const c = checking({ pending: [pending(card)], outcome: [OK] });
+    holds(c.w, { AccountRef: { value: '36', name: 'Card' } });
+    expect(await c.run()).toEqual(general('general-ok'));
+    expect(c.outcomes()).toMatchObject([{ key: card.intent.key, result: 'sent' }]);
+    expect(c.files()).toEqual([true, true]);
+  });
   it('one under 10 minutes old waits', async () => {
     const c = checking({ pending: [pending(lost(9))] });
     expect(await c.run()).toEqual(general('general-ok'));
@@ -231,6 +239,25 @@ describe('the settling', () => {
     expect(await c.run()).toEqual(general('general-ok'));
     expect(c.statements).toHaveLength(20);
     expect(c.outcomes()).toMatchObject([{ key: update.intent.key, result: 'sent' }]);
+  });
+  it('at the query bound a reversal waits as a create does, and the update behind it settles (final FB2)', async () => {
+    const reversal = unanswered('journalentry-create', { op: 'reverse', undo_of: 'quickbooks-write:garden3d:g:purchase:new:0:1', minutes: DAY + 60 });
+    const update = lost(30);
+    // Every page full, so the reversal's query runs to the guard's 20.
+    const page = { QueryResponse: { JournalEntry: Array.from({ length: 1000 }, () => ({ PrivateNote: 'x' })) } };
+    const c = checking({ pending: [pending(reversal, update)], outcome: [OK] }, { queries: () => page });
+    holds(c.w);
+    expect(await c.run()).toEqual(general('general-ok'));
+    expect(c.statements).toHaveLength(20);
+    expect(c.outcomes()).toMatchObject([{ key: update.intent.key, result: 'sent' }]);
+  });
+  it('a day-old attempt whose lookup is not ok: write:receipt-failed, and the attempt after it is still tried (final FB3)', async () => {
+    const first = lost(DAY, { n: 1 });
+    const second = lost(DAY, { n: 2 });
+    const c = checking({ pending: [pending(first, second)], outcome: [OK, OK], lookup: [NOT_OK, found({ ...second, result: 'sent' })] });
+    holds(c.w);
+    expect(await c.run()).toEqual(general('general-receipt-failed'));
+    expect(c.outcomes().map(({ key }) => key)).toEqual([first.intent.key, second.intent.key]);
   });
   it('anything else thrown is fork-error', async () => {
     const c = checking({ pending: [pending(lost(30))] }, { tools: { entities: { get: () => { throw new Error('a bug'); } } as never } });
