@@ -16,7 +16,7 @@ function list(entity: string, fields: z.ZodRawShape, { createRequired, updateFor
 }
 
 /** The name parts a vendor and a customer share. */
-const person = { Title: string, GivenName: string, MiddleName: string, Suffix: string, FamilyName: string };
+const person = Object.freeze({ Title: string, GivenName: string, MiddleName: string, Suffix: string, FamilyName: string });
 
 export const vendor = list(
   "Vendor",

@@ -1,4 +1,4 @@
-<!-- Changed by Sanctuary Computer (quickbooks-mcp-285, quickbooks-mcp-286, quickbooks-mcp-293, quickbooks-mcp-294, quickbooks-mcp-298, quickbooks-mcp-433, quickbooks-mcp-435, quickbooks-mcp-443): describes the read-only fork and its write mode. -->
+<!-- Changed by Sanctuary Computer (quickbooks-mcp-285, quickbooks-mcp-286, quickbooks-mcp-293, quickbooks-mcp-294, quickbooks-mcp-298, quickbooks-mcp-433, quickbooks-mcp-434, quickbooks-mcp-435, quickbooks-mcp-443): describes the read-only fork and its write mode. -->
 # QuickBooks Online MCP Server
 
 ## This fork
@@ -8,7 +8,7 @@ This is Sanctuary Computer's fork of the QuickBooks Online MCP server. It starts
 - By default it is read only. It registers 31 read tools (listed under [Available Tools](#available-tools)) and `qbo_companies`. Nothing else is registered: no create, update or delete tools. Write mode registers seven tools instead: the three write tools (`qbo_categorize_purchase`, `qbo_categorize_bill` and `qbo_undo_change`), `qbo_write_check` (the pre-send rules run on the newest expense, nothing sent), `qbo_companies`, `qbo_write`, which creates and updates money records and answers `write:disabled` until both switch files are there, and `qbo_undo_write`, which undoes one `qbo_write` by its receipt (see [The general write tool](#the-general-write-tool)).
 - There is no sign-in in this fork, and it never holds or stores a QuickBooks refresh token, client id or client secret. It gets an access token for the company a call names from Stacks, and keeps it in memory until 5 minutes before it expires (see [Configuration](#configuration) and [How a call works](#how-a-call-works)).
 - Every read tool takes a required `company`. `qbo_companies` lists the company keys and names you can pass.
-- Files this fork changed carry a "Changed by Sanctuary Computer (quickbooks-mcp-NNN)" notice, and files it added a "Sanctuary Computer (quickbooks-mcp-NNN)" one, where NNN is the ticket that made the change (285, 286, 291, 293, 294, 298, 394, 404, 405, 432, 433, 435, 442, 443, 444, 445 or 446), where the format allows a comment (source, tests, `jest.config.js`, the docs and `.env.example`); `package.json` and `package-lock.json` can't hold one, and the fork's pull request lists their changes. Deleted files are listed there too.
+- Files this fork changed carry a "Changed by Sanctuary Computer (quickbooks-mcp-NNN)" notice, and files it added a "Sanctuary Computer (quickbooks-mcp-NNN)" one, where NNN is the ticket that made the change (285, 286, 291, 293, 294, 298, 394, 404, 405, 432, 433, 434, 435, 442, 443, 444, 445 or 446), where the format allows a comment (source, tests, `jest.config.js`, the docs and `.env.example`); `package.json` and `package-lock.json` can't hold one, and the fork's pull request lists their changes. Deleted files are listed there too.
 - Licence mismatch: `LICENSE` holds the Apache-2.0 text (with "January 2025" typed for "January 2004" and a filled-in "Copyright 2025 Intuit, Inc."), while `package.json` says MIT. This fork leaves both as they are. See the ticket 283 fork review.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the start check, the token client and the guard work.
@@ -173,7 +173,7 @@ From the send on, every result carries `receipt:` with the attempt key, and reco
 
 | File | What it holds |
 |------|---------------|
-| `src/write/general/list/index.ts` | Vendor, Customer, Account, Class and Item, all five, and their undo of a create (`UNDO_CREATE`). Their build step sends none of the caller's names for a reference, marks an Account created under a parent as a sub-account (`SubAccount`), and sends every Item update with `include=donotupdateaccountontxns`, so past transactions stay on their accounts. |
+| `src/write/general/list/index.ts` | Vendor, Customer, Account, Class and Item, all five, and their undo of a create (`UNDO_CREATE`). Their build step sends none of the caller's names for a reference, marks an Account created under a parent as a sub-account (`SubAccount`), and sends every Item update with `include=donotupdateaccountontxns`, which asks QuickBooks to leave past transactions on their accounts. |
 | `src/write/general/money/index.ts` | Purchase, Bill, BillPayment, JournalEntry, Transfer, Deposit and VendorCredit, all seven. Their build step reads a Purchase's or a journal line's payee and sends the name QuickBooks holds, sends none of the caller's names for its other references, and gives a create with no currency the home currency in a multi-currency company (a Transfer has none). |
 | `src/write/general/undo/index.ts` | `qbo_undo_write`, which undoes a general write (see below). `qbo_undo_change` undoes categorize's changes only. |
 

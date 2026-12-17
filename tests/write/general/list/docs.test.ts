@@ -10,7 +10,7 @@ describe('the docs on the list family (C4.3)', () => {
   const [readme, architecture] = [read('README.md'), read('docs/ARCHITECTURE.md')];
   it('README says the five are built, and a list create is undone by inactive', () => {
     expect(readme).toContain('It is registered because entities are built for it: the five list records and the seven money records.');
-    expect(readme).toContain('The list family has that undo;');
+    expect(readme).toContain('The list family has that undo; QuickBooks renames an inactive record with the suffix ` (deleted)`');
   });
   it('ARCHITECTURE says the list family holds its five and exports its undo', () => {
     expect(architecture).toContain('the list family holds its five');

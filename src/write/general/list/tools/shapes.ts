@@ -11,7 +11,7 @@ export const email = z.strictObject({ Address: string }).optional();
 export const phone = z.strictObject({ FreeFormNumber: string }).optional();
 export const web = z.strictObject({ URI: string }).optional();
 
-const place = { City: string, Country: string, Line1: string, PostalCode: string, CountrySubDivisionCode: string };
+const place = Object.freeze({ City: string, Country: string, Line1: string, PostalCode: string, CountrySubDivisionCode: string });
 /** A vendor's bill address. */
 export const vendorAddress = z.strictObject(place).optional();
 /** A customer's bill or ship address, with its further lines. */
