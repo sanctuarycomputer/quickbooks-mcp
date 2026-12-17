@@ -63,7 +63,7 @@ export async function readPrefs(): Promise<{ ok: true; prefs: Prefs; accountingI
   if (!isRecord(accountingInfoPrefs)) return refusal(recorded());
   const currency = prop(all, "CurrencyPrefs");
   const home = prop(prop(currency, "HomeCurrency"), "value");
-  const prefs = { multiCurrency: prop(currency, "MultiCurrencyEnabled") === true, homeCurrency: typeof home === "string" ? home : null, bookCloseDate: accountingInfoPrefs.BookCloseDate };
+  const prefs = { multiCurrency: prop(currency, "MultiCurrencyEnabled") === true, homeCurrency: typeof home === "string" && home.trim() !== "" ? home : null, bookCloseDate: accountingInfoPrefs.BookCloseDate };
   return { ok: true, prefs, accountingInfoPrefs };
 }
 
