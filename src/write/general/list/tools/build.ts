@@ -1,6 +1,6 @@
 // Sanctuary Computer (quickbooks-mcp-434): the list entities' build step, contract 1.4 §22 and §24 (docs/contracts/quickbooks.md in
 // Stacksbot): what the body says beside the call's own fields. No reference carries a name of the caller's, an Account create under a
-// parent says it is a sub-account, and every Item write sent as an update keeps past transactions on their accounts. It reads nothing;
+// parent says it is a sub-account, and every Item write sent as an update asks QuickBooks to leave past transactions on their accounts. It reads nothing;
 // the path sends.
 import type { BuildAnswer, BuildInput, GeneralEntityDef, Rec } from "../../family.js";
 import { dropNames } from "../../money/tools/build.js";
@@ -8,7 +8,7 @@ import { dropNames } from "../../money/tools/build.js";
 const isClear = (value: unknown): boolean => typeof value === "symbol";
 const holdsClear = (value: unknown): boolean => isClear(value) || (typeof value === "object" && value !== null && Object.values(value).some(holdsClear));
 
-/** QuickBooks re-posts an Item's past transactions to a changed account unless asked not to (design-change 6). */
+/** Asks QuickBooks not to re-post an Item's past transactions to a changed account (design-change 6; contract §24's item-accounts row: not yet shown live). */
 const INCLUDE: Readonly<Record<string, string>> = Object.freeze({ include: "donotupdateaccountontxns" });
 const NONE: Readonly<Record<string, string>> = Object.freeze({});
 

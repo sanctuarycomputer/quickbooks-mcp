@@ -7,9 +7,8 @@ import { undoCreate } from '../../../../src/write/general/list/tools/undo.js';
 import { attemptOf } from '../settle/undo-rig.js';
 
 const PREFS: Prefs = { multiCurrency: false, homeCurrency: 'USD', bookCloseDate: null };
-let reads = 0;
+/** The plan reads nothing: a read would reject, and the case with it. */
 const readById = async (): Promise<never> => {
-  reads += 1;
   throw new Error('the plan reads nothing');
 };
 const plan = (stored: Rec, told: Parameters<typeof attemptOf>[0] = {}) =>
@@ -37,8 +36,8 @@ describe('the undo of a list create', () => {
     ['moved since the create', { ...VENDOR, SyncToken: '1' }, {}],
     ['no SyncToken told for the create', VENDOR, { sync_token_after: null }],
     ['no SyncToken stored', { Id: '5102', DisplayName: 'Fixture Vendor Two', Active: true }, {}],
+    ['none told, and none stored either', { ...VENDOR, SyncToken: null }, { sync_token_after: null }],
   ])('%s: write:changed-since (C3.5)', async (_name, stored, told) => {
     expect(await plan(stored, told)).toStrictEqual({ ok: false, reason: 'write:changed-since' });
   });
-  it('reads nothing', () => expect(reads).toBe(0));
 });

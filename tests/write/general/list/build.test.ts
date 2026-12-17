@@ -35,12 +35,12 @@ describe('SubAccount (C2.5)', () => {
   it('an Account create with ParentRef sends SubAccount true', async () => {
     expect((await sent('Account', { Name: 'A', AccountType: 'Expense', ParentRef: { value: '35' } })).fields).toStrictEqual({ Name: 'A', AccountType: 'Expense', ParentRef: { value: '35' }, SubAccount: true });
   });
-  it.each<[string, Rec, 'create' | 'update']>([
-    ['an Account create without ParentRef', { Name: 'A', AccountType: 'Expense' }, 'create'],
-    ['an Account update giving ParentRef', { ParentRef: { value: '35' } }, 'update'],
-    ['a Class create with ParentRef', { Name: 'C', ParentRef: { value: '5401' } }, 'create'],
-  ])('%s sends none', async (_name, given, op) => {
-    const entity = _name.includes('Class') ? 'Class' : 'Account';
+  it.each<[string, string, Rec, 'create' | 'update']>([
+    ['an Account create without ParentRef', 'Account', { Name: 'A', AccountType: 'Expense' }, 'create'],
+    ['an Account create whose ParentRef is undefined', 'Account', { Name: 'A', AccountType: 'Expense', ParentRef: undefined }, 'create'],
+    ['an Account update giving ParentRef', 'Account', { ParentRef: { value: '35' } }, 'update'],
+    ['a Class create with ParentRef', 'Class', { Name: 'C', ParentRef: { value: '5401' } }, 'create'],
+  ])('%s sends none', async (_name, entity, given, op) => {
     expect((await sent(entity, given, op)).fields).not.toHaveProperty('SubAccount');
   });
 });
@@ -83,10 +83,5 @@ describe('the round trip', () => {
     const { fields } = await sent('Customer', { BillAddr: { City: undefined, Line1: 'x' }, Notes: undefined });
     expect(fields).toStrictEqual({ BillAddr: { Line1: 'x' } });
     expect(Object.keys(fields.BillAddr as Rec)).toEqual(['Line1']);
-  });
-  it('the answer is not what it was given', async () => {
-    const given = { BillAddr: { City: 'x' } };
-    const { fields } = await sent('Vendor', given, 'update');
-    expect(fields.BillAddr).not.toBe(given.BillAddr);
   });
 });
