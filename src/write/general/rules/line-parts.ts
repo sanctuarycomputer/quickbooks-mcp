@@ -5,8 +5,17 @@ import type { GeneralWrite, Reads } from "./types.js";
 
 const LINE_OWN = ["Id", "LineNum", "DetailType"];
 const MAX_LINES = 100;
+/** The payee types a journal line's strict `Entity` can name again (contract 1.4 §22), as the undo's restore takes them. */
+const PAYEES: readonly unknown[] = Object.freeze(["Vendor", "Customer"]);
 
-/** Contract §24 `write:line-parts`: a write giving `Line` replaces the stored lines, so a stored part outside the strict line is refused. */
+/** Whether a stored journal line names a payee of another type, or of none told: a replacement can't name it again, nor its undo. */
+const foreignPayee = (key: string, value: unknown): boolean =>
+  key === "JournalEntryLineDetail" && listOf(value).some(({ Entity: payee }) => listOf(payee).some(({ Type: type }) => !PAYEES.includes(type)));
+
+/**
+ * Contract §24 `write:line-parts`: a write giving `Line` replaces the stored lines, so a stored part outside the strict line is refused,
+ * and so is a journal line's payee the strict line can't name (quickbooks-mcp-520).
+ */
 export function judgeLineParts(write: GeneralWrite, reads: Reads): RuleAnswer {
   if (write.fetched === null || !("Line" in write.fields)) return null;
   const lines = listOf(write.fetched.Line);
@@ -24,6 +33,7 @@ export function judgeLineParts(write: GeneralWrite, reads: Reads): RuleAnswer {
           return refuse("write:line-parts", { case: "detail", field: `${key}.${part}` });
         }
       }
+      if (foreignPayee(key, value)) return refuse("write:line-parts", { case: "detail", field: `${key}.Entity` });
     }
   }
   return null;

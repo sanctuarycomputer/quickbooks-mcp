@@ -18,6 +18,14 @@ const overLines = (what: string, entity: string, odd: Rec[], plain: Rec[], found
 const linked = (extra: Rec): Rec => ({ Amount: 100, LinkedTxn: [{ TxnId: '902', TxnType: 'Bill' }, { TxnId: '901', TxnType: 'Bill', ...extra }] });
 const payment = [pays(100, ['Bill', '902'], ['Bill', '901'])];
 
+/** A journal entry's two lines, the first naming `payee` as its Entity, or the second when `second`; quickbooks-mcp-520. */
+const payeeLines = (payee: Rec | undefined, second = false): Rec[] => {
+  const named = payee === undefined ? {} : { Entity: payee };
+  return [journal('77', second ? {} : named), { ...journal('10', { PostingType: 'Credit', ...(second ? named : {}) }), Id: '2' }];
+};
+const entity = (type: unknown): Rec => ({ EntityRef: { value: '55' }, ...(type === undefined ? {} : { Type: type }) });
+const plainJournal = payeeLines(undefined);
+
 const ODD: [string, string, Rec[], Rec[], string][] = [
   ['a Deposit line with Entity', 'Deposit', [deposited('77', { Entity: { value: '201', type: 'Customer' } })], [deposited('77')], 'detail'],
   ['a Deposit line with PaymentMethodRef', 'Deposit', [deposited('77', { PaymentMethodRef: { value: '1' } })], [deposited('77')], 'detail'],
@@ -31,6 +39,15 @@ const ODD: [string, string, Rec[], Rec[], string][] = [
   ['an unknown key in the second LinkedTxn of a Bill Payment line', 'BillPayment', [linked({ TxnDate: '2026-12-01' })], payment, 'detail'],
   ['an unknown key in a LinkedTxn given as one object', 'BillPayment', [{ Amount: 100, LinkedTxn: { TxnId: '902', TxnType: 'Bill', TxnDate: '2026-12-01' } }], [pays(100, ['Bill', '902'])], 'detail'],
   ['an unknown line key on the second stored line', 'Purchase', [expense('77'), expense('77', { Id: '2', ProjectRef: { value: '5' } })], [expense('77'), expense('77', { Id: '2' })], 'line'],
+  // quickbooks-mcp-520: a payee the strict journal line can't name again, nor the undo restore.
+  ['a journal line whose payee is an Employee', 'JournalEntry', payeeLines(entity('Employee')), plainJournal, 'detail'],
+  ['a journal line whose payee is an Employee, on the second line', 'JournalEntry', payeeLines(entity('Employee'), true), plainJournal, 'detail'],
+  ['a journal line whose payee tells no type', 'JournalEntry', payeeLines(entity(undefined)), plainJournal, 'detail'],
+  ['a journal line whose payee is an Employee, given as a list of one', 'JournalEntry', payeeLines([entity('Employee')] as unknown as Rec), plainJournal, 'detail'],
+  ['a journal line whose payee is an employee, in lower case', 'JournalEntry', payeeLines(entity('employee')), plainJournal, 'detail'],
+  ['a journal line whose payee is a vendor, in lower case', 'JournalEntry', payeeLines(entity('vendor')), plainJournal, 'detail'],
+  ['a journal line whose payees, as a list, are a Vendor and an Employee', 'JournalEntry', payeeLines([entity('Vendor'), entity('Employee')] as unknown as Rec), plainJournal, 'detail'],
+  ['a journal line whose detail, given as a list, names an Employee', 'JournalEntry', [{ ...journal('77'), JournalEntryLineDetail: [{ PostingType: 'Debit', AccountRef: { value: '77' }, Entity: entity('Employee') }] }, plainJournal[1]], plainJournal, 'detail'],
 ];
 
 const LINE_PARTS: Case[] = [
@@ -50,6 +67,19 @@ const LINE_PARTS: Case[] = [
     write: update('Purchase', stored('Purchase', { Line: expense('77', { ProjectRef: { value: '5' } }) }), { Line: [expense('77')] }),
     refused: parts('line'),
     clean: { write: update('Purchase', stored('Purchase', { Line: expense('77') }), { Line: [expense('77')] }) },
+  },
+  // quickbooks-mcp-520: the payees the strict journal line names pass, and so does the Employee payee given in the write itself.
+  ...['Vendor', 'Customer'].map((type): Case => ({
+    name: `line-parts: a journal line whose payee is a ${type} passes`,
+    write: update('JournalEntry', stored('JournalEntry', { Line: payeeLines(entity(type)) }), { Line: payeeLines(entity(type)) }),
+  })),
+  {
+    name: 'line-parts: a journal line whose payee, as a list of one, is a Vendor passes',
+    write: update('JournalEntry', stored('JournalEntry', { Line: payeeLines([entity('Vendor')] as unknown as Rec) }), { Line: plainJournal }),
+  },
+  {
+    name: 'line-parts: an Employee payee in the lines given, over stored lines with none, is no stored part',
+    write: update('JournalEntry', stored('JournalEntry', { Line: plainJournal }), { Line: payeeLines(entity('Employee')) }),
   },
   {
     name: 'line-parts: a journal line NotBillable passes',
@@ -102,6 +132,7 @@ export const DETAILS: Lookup[] = [
       ['Bill', [expense('77', {}, { BillableStatus: 'Billable' })], { case: 'detail', field: 'AccountBasedExpenseLineDetail.BillableStatus' }],
       ['Purchase', [expense('77', { ProjectRef: { value: '5' } })], { case: 'line', field: 'ProjectRef' }],
       ['BillPayment', [linked({ TxnDate: '2026-12-01' })], { case: 'detail', field: 'LinkedTxn.TxnDate' }],
+      ['JournalEntry', payeeLines(entity('Employee')), { case: 'detail', field: 'JournalEntryLineDetail.Entity' }],
     ] as [string, Rec[], Record<string, string>][]
   ).map(([entity, odd, detail]): Lookup => ({
     name: `line-parts: ${detail.field} names its key`,
