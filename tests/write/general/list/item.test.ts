@@ -3,7 +3,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { writeRig } from '../../write-rig.js';
 import { attemptOf } from '../settle/undo-rig.js';
-import { listUndo, listWorld, resultOf, textOf } from './rig.js';
+import { ITEM_5502, listUndo, listWorld, queriesOf, resultOf, textOf } from './rig.js';
 
 jest.setTimeout(30000);
 const rig = writeRig();
@@ -27,23 +27,19 @@ describe('the Item query through qbo_write (C2.3)', () => {
   });
 });
 
-/** Each undo POST's query, without its `minorversion` and `requestid`. */
-const queries = (): Record<string, string>[] =>
-  rig.posts().map(({ path }) => Object.fromEntries([...new URL(path!, 'https://q').searchParams].filter(([key]) => key !== 'minorversion' && key !== 'requestid')));
 describe('the Item query through qbo_undo_write (C2.4)', () => {
   it("an Item create's undo, its inactivate, POSTs with it", async () => {
     const attempt = attemptOf({ entity: 'Item', op: 'create', after: { Name: 'Fixture Service Two' }, id_after: '5502', sync_token_after: '0' });
-    const stored = { Id: '5502', SyncToken: '0', Name: 'Fixture Service Two', Type: 'Service', IncomeAccountRef: { value: '40' }, Active: true, MetaData: { CreateTime: '2026-12-01T09:00:00-08:00' } };
-    const u = listUndo(rig, attempt, 'quickbooks-write:garden3d:g:item:5502:0:1', stored);
+    const u = listUndo(rig, attempt, 'quickbooks-write:garden3d:g:item:5502:0:1', ITEM_5502);
     expect(JSON.parse(textOf(await u.undo())).result).toBe('sent');
-    expect(queries()).toStrictEqual([{ operation: 'update', ...INCLUDE }]);
+    expect(queriesOf(rig)).toStrictEqual([{ operation: 'update', ...INCLUDE }]);
   });
   it("an Item update's undo, its restore, POSTs with it", async () => {
     const attempt = attemptOf({ entity: 'Item', op: 'update', id: '5501', token: '3', before: { Description: 'Old' }, after: { Description: 'A fixture service' }, sync_token_after: '4' });
     const stored = { Id: '5501', SyncToken: '4', Name: 'Fixture Service', Type: 'Service', IncomeAccountRef: { value: '40', name: 'Income' }, Active: true, Description: 'A fixture service' };
     const u = listUndo(rig, attempt, 'quickbooks-write:garden3d:g:item:5501:4:1', stored);
     expect(JSON.parse(textOf(await u.undo())).result).toBe('sent');
-    expect(queries()).toStrictEqual([{ operation: 'update', ...INCLUDE }]);
+    expect(queriesOf(rig)).toStrictEqual([{ operation: 'update', ...INCLUDE }]);
     expect(JSON.parse(rig.posts()[0].body).Description).toBe('Old');
   });
 });

@@ -6,7 +6,7 @@ import type { Rec } from '../../../../src/write/general/family.js';
 import { writeRig } from '../../write-rig.js';
 import type { GeneralScript } from '../receipt-rig.js';
 import { attemptOf, KINDS, undoFixture, VENDOR_5102 } from '../settle/undo-rig.js';
-import { blockOf, listUndo, refused, textOf } from './rig.js';
+import { blockOf, ITEM_5502, listUndo, refused, textOf } from './rig.js';
 
 jest.setTimeout(30000);
 const rig = writeRig();
@@ -28,7 +28,6 @@ const rows =
 
 const ACCOUNT = { Id: '5302', SyncToken: '0', Name: 'Fixture Clearing Two', AccountType: 'Other Current Asset', AccountSubType: 'OtherCurrentAssets', Active: true, CurrentBalance: 0 };
 const CUSTOMER = { Id: '5202', SyncToken: '0', DisplayName: 'Fixture Customer Two', Active: true, Balance: 0 };
-const ITEM = { Id: '5502', SyncToken: '0', Name: 'Fixture Service Two', Type: 'Service', IncomeAccountRef: { value: '40' }, Active: true, MetaData: { CreateTime: '2026-12-01T09:00:00-08:00' } };
 const account = (told = {}) => create('Account', '5302', told);
 const customer = (told = {}) => create('Customer', '5202', { after: { DisplayName: 'Fixture Customer Two' }, ...told });
 const readSettled = customer({ settled_by: 'read' });
@@ -55,12 +54,13 @@ describe('only a record Stacksbot made, or confirmed (C3.3)', () => {
   it('a customer a read settled, its Id said back: read-settled-sent', async () => {
     const u = listUndo(rig, readSettled, keyOf('Customer', '5202', '0'), CUSTOMER, READ);
     expect(await u.undo({ confirm_id: '5202' })).toEqual(undoFixture('read-settled-sent'));
-    expect(rig.posts()).toHaveLength(1);
+    // A customer is sent sparse: the change alone.
+    expect(rig.posts().map(({ body }) => JSON.parse(body))).toStrictEqual([{ Id: '5202', SyncToken: '0', sparse: true, Active: false }]);
   });
   it('the same without its Id: write:confirm-id', async () => {
     const u = listUndo(rig, readSettled, keyOf('Customer', '5202', '0'), CUSTOMER, READ);
     expect(await u.undo()).toEqual(undoFixture('confirm-id'));
-    expect(rig.posts()).toEqual([]);
+    expect([rig.posts(), u.g.intents()]).toEqual([[], []]);
   });
   it.each<[string, GeneralScript]>([
     ['created says a read settled it, and no confirm is given', READ],
@@ -73,6 +73,7 @@ describe('only a record Stacksbot made, or confirmed (C3.3)', () => {
 
 describe('the plan, before any rule (C3.4, C3.5)', () => {
   it.each<[string, Parameters<typeof listUndo>[1], Rec]>([
+    // The path answers an inactive record write:noop itself too; the numbered account is the case only the plan's step decides.
     ['a vendor already inactive', KINDS.inactivate.attempt, { ...VENDOR_5102, Active: false }],
     ['a numbered account already inactive, not write:stacks-synced', account(), { ...ACCOUNT, Active: false, AcctNum: '1000' }],
   ])('%s: write:noop', async (_name, attempt, stored) => {
@@ -101,7 +102,7 @@ const HOLDS: Hold[] = [
   {
     name: "an item an Invoice's line names",
     attempt: create('Item', '5502'),
-    stored: ITEM,
+    stored: ITEM_5502,
     query: rows({ invoices: [{ Id: '9101', Line: [{ DetailType: 'SalesItemLineDetail', SalesItemLineDetail: { ItemRef: { value: '5502' } } }] }] }),
     reason: 'write:stacks-synced',
   },

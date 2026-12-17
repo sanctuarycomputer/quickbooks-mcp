@@ -33,11 +33,16 @@ export function listWorld(rig: Rig, name: string, record: Rec = {}, script: Gene
     call: (): Promise<Result> => g.call(params),
     /** The bodies POSTed. */
     bodies: (): any[] => rig.posts().map((post) => JSON.parse(post.body)),
-    /** Each POST's query, without its `minorversion` and `requestid` (an update's `operation` kept). */
-    queries: (): Record<string, string>[] =>
-      rig.posts().map(({ path }) => Object.fromEntries([...new URL(path!, 'https://q').searchParams].filter(([key]) => key !== 'minorversion' && key !== 'requestid'))),
+    queries: (): Record<string, string>[] => queriesOf(rig),
   };
 }
+
+/** Each POST's query, without its `minorversion` and `requestid` (an update's `operation` kept). */
+export const queriesOf = (rig: Rig): Record<string, string>[] =>
+  rig.posts().map(({ path }) => Object.fromEntries([...new URL(path!, 'https://q').searchParams].filter(([key]) => key !== 'minorversion' && key !== 'requestid')));
+
+/** An Item a list create made, as QuickBooks holds it: the invoices read needs its CreateTime. */
+export const ITEM_5502: Rec = { Id: '5502', SyncToken: '0', Name: 'Fixture Service Two', Type: 'Service', IncomeAccountRef: { value: '40' }, Active: true, MetaData: { CreateTime: '2026-12-01T09:00:00-08:00' } };
 
 /** No intent asked, and nothing sent. */
 export function nothingSent(rig: Rig, g: { cmds(): string[] }): void {
