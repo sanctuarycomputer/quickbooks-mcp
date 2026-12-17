@@ -4,8 +4,10 @@ import type { Rec } from '../../../../src/write/general/family.js';
 import { ENTITIES } from '../../../../src/write/general/list/index.js';
 import type { QboWriteParams } from '../../../../src/write/general/tool.js';
 import { fakePath } from '../../../helpers/server.js';
+import { REAL_FAMILIES } from '../../../../src/write/general/registry.js';
 import { generalCall, generalWorld, intentOk, type Rig } from '../../write-rig.js';
 import type { GeneralScript } from '../receipt-rig.js';
+import { undoTool } from '../undo/tool-rig.js';
 
 export type Result = { content: { type: 'text'; text: string }[]; isError?: boolean };
 export const LIST = ['vendor', 'customer', 'account', 'class', 'item'];
@@ -40,4 +42,32 @@ export function listWorld(rig: Rig, name: string, record: Rec = {}, script: Gene
 /** No intent asked, and nothing sent. */
 export function nothingSent(rig: Rig, g: { cmds(): string[] }): void {
   if (g.cmds().includes('intent') || rig.posts().length > 0) throw new Error(`sent: ${JSON.stringify([g.cmds(), rig.posts().length])}`);
+}
+
+type Attempt = Parameters<typeof undoTool>[1];
+/**
+ * The undo of `attempt` through `qbo_undo_write` with the families as they ship, `stored` the record QuickBooks holds now. QuickBooks
+ * answers the one POST with the body (a sparse one over the stored record), the next SyncToken and `rename` on top: each is answered whole.
+ */
+export function listUndo(rig: Rig, attempt: Attempt, key: string, stored: Rec, script: GeneralScript = {}, rename: Rec = {}) {
+  const u = undoTool(rig, attempt, key, script, REAL_FAMILIES);
+  const entity = attempt.intent.entity as string;
+  u.g.books[`${entity.toLowerCase()}/${stored.Id as string}`] = { [entity]: stored };
+  u.g.set({
+    post: (call) => {
+      const body = JSON.parse(call.body) as Rec;
+      // A whole body replaces the record, so a field it leaves out is gone; a sparse one changes only its own.
+      const answer = { ...(body.sparse === false ? {} : stored), ...body, SyncToken: String(Number(stored.SyncToken) + 1), domain: 'QBO', sparse: false, ...rename };
+      return { status: 200, body: JSON.stringify({ [entity]: answer, time: '2026-11-18T07:00:00.000-08:00' }) };
+    },
+  });
+  return u;
+}
+
+/** The undo's answer is an error, with no intent asked and nothing sent. */
+export async function refused(rig: Rig, u: ReturnType<typeof listUndo>): Promise<Result> {
+  const result = (await u.undo()) as Result;
+  if (result.isError !== true) throw new Error(`not refused: ${textOf(result)}`);
+  nothingSent(rig, u.g);
+  return result;
 }
