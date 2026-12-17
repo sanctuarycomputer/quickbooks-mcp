@@ -3,6 +3,8 @@
 // Changed by Sanctuary Computer (quickbooks-mcp-444): what a build step answers goes through one JSON round trip (asJson), and checkBuilt
 // walks it for a symbol to any depth, an undo's clears held to the names it cleared (444 spec "How a clear travels", "The JSON round trip").
 // runUndo enters an undo: its own checks, then the steps a write goes through (carry), without the switches, the cap or a caller's token.
+// Changed by Sanctuary Computer (quickbooks-mcp-528): runUndo says writes were switched off only when a turnOff of its settles deleted a
+// file, and ends with a sentence at most once (444 finals FA5, FB1, FB2).
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { runInCall } from "../../clients/call-context.js";
 import type { WriteConfig } from "../../clients/config.js";
@@ -13,7 +15,7 @@ import type { ChangeTools } from "../change.js";
 import { askIntent, askLookup, askOutcome, askUndone, type GeneralAttempt, type GeneralEntity as EntityName, type GeneralIntent, type ReceiptDoor } from "../general-receipt.js";
 import { sha256Hex } from "../guard-rules.js";
 import type { Refusal } from "../pre-send.js";
-import { forkReason, SWITCH_TAIL, withTail } from "../results.js";
+import { forkReason, SWITCH_TAIL, withTail, withTailOnce } from "../results.js";
 import { isId, isRecord } from "../rules.js";
 import { readSweep } from "../sweep.js";
 import type { Switch } from "../switch.js";
@@ -360,14 +362,28 @@ function plannedEntity(op: UndoGiven["op"], { entity, fields: asked }: GeneralAt
   return whole ? entity : undefined;
 }
 
-/** Steps 2 to 14, in the call. `told` is given what each settle does to the switches as it does it, so a settle that throws after is told too. */
-async function undoSteps(company: string, { receipt, reason, confirm_id: confirmId }: UndoParams, plan: UndoPlan, deps: PathDeps, told: (switches: Switches) => void): Promise<CallToolResult> {
+/**
+ * Steps 2 to 14, in the call. `told` is given what each settle does to the switches as it does it, so a settle that throws after is told
+ * too, and whether one of its `turnOff`s answered true: deleted a file, not found one already gone.
+ */
+async function undoSteps(company: string, { receipt, reason, confirm_id: confirmId }: UndoParams, plan: UndoPlan, deps: PathDeps, told: (switches: Switches, deleted: boolean) => void): Promise<CallToolResult> {
   const base = settleContext(company, deps);
+  const { sw, kit } = deps.tools;
   const ctx: SettleContext = {
     ...base,
     turnOffBoth: async () => {
-      const switches = await base.turnOffBoth();
-      told(switches);
+      let deleted = false;
+      // The settles' own switch, watched: the undo's send turns the switches off through deps, unwatched (`writes_off` is its own).
+      const watched: Switch = {
+        isOn: (path) => sw.isOn(path),
+        turnOff: async (path) => {
+          const gone = await sw.turnOff(path);
+          if (gone) deleted = true;
+          return gone;
+        },
+      };
+      const switches = await turnOffBoth(watched, kit, deps.runtime.cfg);
+      told(switches, deleted);
       return switches;
     },
   };
@@ -441,12 +457,17 @@ export async function runUndo(company: string, params: UndoParams, plan: UndoPla
   // Step 1.
   if (!(await readSweep(deps.runtime.cfg.sweepStamp, deps.tools.kit.wall))) return generalError("write:sweep", "", {});
   return opened(company, deps, async () => {
-    let tail: string | undefined;
-    // The last settle that touched the switches says how they are, whatever the call answers: `writes_off` is the send's own deletion only.
-    const told = (switches: Switches): void => {
-      tail = switches.tail ?? SWITCH_TAIL.deleted;
+    // The last settle that touched the switches says whether a file is stuck, whatever the call answers; "Writes are switched off." only
+    // when a turnOff of this call's settles deleted one, as src/write/undo.ts says it. `writes_off` is the send's own deletion only.
+    let stuck: string | undefined;
+    let deleted = false;
+    const told = (switches: Switches, gone: boolean): void => {
+      stuck = switches.tail;
+      if (gone) deleted = true;
     };
     const result = await caught(() => undoSteps(company, params, plan, deps, told));
-    return tail === undefined ? result : withTail(result, tail);
+    const tail = stuck ?? (deleted ? SWITCH_TAIL.deleted : undefined);
+    // The undo's own send may have said the by-hand sentence already: it is said once.
+    return tail === undefined ? result : withTailOnce(result, tail);
   });
 }

@@ -405,6 +405,61 @@ describe('what its settles find goes with the answer (Review Focus 3)', () => {
     expect(rig.posts()).toEqual([]);
   });
 
+  // Changed by Sanctuary Computer (quickbooks-mcp-528), 444 finals FA5 and FB2: the undo's own send that turns the switches off again adds the by-hand sentence itself; the undo adds none.
+  /** QuickBooks stores the restore's body with PrivateNote kept, so the send is sent-diff; `over` goes on top. */
+  const storedDiff = (g: ReturnType<typeof own>['g'], over: Rec = {}) =>
+    g.set({ post: (call) => ({ status: 200, body: JSON.stringify({ Purchase: { ...JSON.parse(call.body), PrivateNote: 'kept', SyncToken: '7', ...over } }) }) });
+  const times = (text: string, sentence: string): number => text.split(sentence).length - 1;
+
+  it('a file stuck at the settle and the undo’s own send sent-diff: the by-hand sentence once (528)', async () => {
+    const { g, run } = own();
+    storedDiff(g);
+    await g.start(kit);
+    const result = await run();
+    expect(lineOf(result)).toMatchObject({ result: 'sent-diff', op: 'restore', writes_off: false });
+    expect(result.content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${STUCK}` }]);
+  });
+
+  it('a file stuck at the settle and the undo’s own send answered with another Id: the error holds the by-hand sentence once (528)', async () => {
+    const { g, run } = own();
+    storedDiff(g, { Id: '6199' });
+    await g.start(kit);
+    const result = await run();
+    expect(result.isError).toBe(true);
+    expect(result.content).toHaveLength(1);
+    expect(textOf(result)).toContain('note: id-mismatch');
+    expect(times(textOf(result), STUCK)).toBe(1);
+    expect(textOf(result).endsWith(` ${STUCK}`)).toBe(true);
+  });
+
+  // Changed by Sanctuary Computer (quickbooks-mcp-528), 444 final FB1: "Writes are switched off." only when a turnOff in this call deleted a file, as src/write/undo.ts says it.
+  it('both files gone before the call, its own attempt settled sent-diff, the restore sent: no sentence (528)', async () => {
+    const { g, run, files } = own();
+    rmSync(g.switchPath);
+    rmSync(g.generalPath);
+    const result = await run();
+    expect(g.outcomes()).toMatchObject([{ key: lost.intent.key, result: 'sent-diff' }, { result: 'sent' }]);
+    expect(lineOf(result)).toMatchObject({ result: 'sent', op: 'restore', writes_off: false });
+    expect(result.content).toHaveLength(1);
+    expect(files()).toEqual([false, false]);
+  });
+
+  it('both files gone before the call, and the plan refuses: the refusal alone (528)', async () => {
+    const u = undoing(rig, 'restore', { lookup: [found(lost), found(landed)] }, { attempt: lost, plan: async () => ({ ok: false, reason: 'write:no-reversal', detail: { case: 'linked' } }) });
+    u.g.edit('Purchase', { SyncToken: '6', EntityRef: { value: '5101', type: 'Vendor' }, PrivateNote: 'other' });
+    rmSync(u.g.switchPath);
+    rmSync(u.g.generalPath);
+    expect(await u.run()).toEqual(undoFixture('no-reversal-linked'));
+  });
+
+  it('a settle that deleted both, then another that found both gone: still the deleted sentence (528)', async () => {
+    const other = attemptOf({ n: 2, result: 'unknown', minutes: 20, after: lost.intent.after as Rec });
+    const { g, run } = own({ pending: [{ answer: { ok: true, intents: [other] } }], outcome: [OK, OK, OK] });
+    const result = await run();
+    expect(g.outcomes()).toMatchObject([{ key: lost.intent.key, result: 'sent-diff' }, { key: other.intent.key, result: 'sent-diff' }, { result: 'sent' }]);
+    expect(result.content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${OFF}` }]);
+  });
+
   it.each([
     ['stuck', kit, STUCK],
     ['deleted', {}, OFF],

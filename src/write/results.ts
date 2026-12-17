@@ -1,6 +1,7 @@
 // Sanctuary Computer (quickbooks-mcp-294): the write tools' results, contract 1.2 §14 (docs/contracts/quickbooks.md in Stacksbot):
 // an error's header block in the Write result grammar's order (never `writes_off`, spec V2), a success's change item with exactly
 // the Change result keys, spec §6's free texts, and a 1.0 reason as 286's result less its trailing status (spec §3).
+// Changed by Sanctuary Computer (quickbooks-mcp-528): withTailOnce, for a result that may end with its sentence already.
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { Failure } from "../clients/call-context.js";
 import { errorResult, REASON_TEXT } from "../helpers/tool-result.js";
@@ -187,6 +188,17 @@ export function withTail(result: CallToolResult, sentence: string): CallToolResu
   const [first] = result.content as Array<{ type: "text"; text: string }>;
   if (result.isError === true) return { content: [text(`${first.text} ${sentence}`)], isError: true };
   return { content: [...result.content, text(`WARNING: ${sentence}`)] };
+}
+
+/**
+ * `withTail`, unless the result ends with `sentence` already (528, 444 finals FA5, FB2): an error whose text ends with it after a space, or a
+ * success whose last item is its `WARNING:` item. Only the end is looked at, so a sentence inside a text is no answer to it. withTail itself
+ * is unchanged: categorize's callers add theirs every time.
+ */
+export function withTailOnce(result: CallToolResult, sentence: string): CallToolResult {
+  const items = result.content as Array<{ type: "text"; text: string }>;
+  const ends = result.isError === true ? items[0].text.endsWith(` ${sentence}`) : items.length > 1 && items[items.length - 1].text === `WARNING: ${sentence}`;
+  return ends ? result : withTail(result, sentence);
 }
 
 /** The 1.0 reasons whose text loses its trailing status (spec §3): every other 1.0 text is 286's, whole. */
