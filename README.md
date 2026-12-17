@@ -169,11 +169,11 @@ From the send on, every result carries `receipt:` with the attempt key, and reco
 
 `qbo_write` creates one QuickBooks record, or updates one by its id and SyncToken (contract 1.4 §22 to §28). It takes a required `company` and `params` `{ op, id?, sync_token?, reason, record }`: `op` is `create` or `update`, an update needs `id` and `sync_token` and a create takes neither, and `record` is `{ entity, ...fields }` with only the fields that entity lists.
 
-**It is registered because entities are built for it: the seven money records, and no list record yet.** The entities and the undo tools are kept in three files, each of which also writes its names out, so a start refuses one that arrives or leaves unnoticed:
+**It is registered because entities are built for it: the five list records and the seven money records.** The entities and the undo tools are kept in three files, each of which also writes its names out, so a start refuses one that arrives or leaves unnoticed:
 
 | File | What it holds |
 |------|---------------|
-| `src/write/general/list/index.ts` | Vendor, Customer, Account, Class and Item. Empty today. |
+| `src/write/general/list/index.ts` | Vendor, Customer, Account, Class and Item, all five, and their undo of a create (`UNDO_CREATE`). Their build step sends none of the caller's names for a reference, marks an Account created under a parent as a sub-account (`SubAccount`), and sends every Item update with `include=donotupdateaccountontxns`, so past transactions stay on their accounts. |
 | `src/write/general/money/index.ts` | Purchase, Bill, BillPayment, JournalEntry, Transfer, Deposit and VendorCredit, all seven. Their build step reads a Purchase's or a journal line's payee and sends the name QuickBooks holds, sends none of the caller's names for its other references, and gives a create with no currency the home currency in a multi-currency company (a Transfer has none). |
 | `src/write/general/undo/index.ts` | `qbo_undo_write`, which undoes a general write (see below). `qbo_undo_change` undoes categorize's changes only. |
 
@@ -203,7 +203,7 @@ From the send on, every result carries `receipt:` with the attempt key, and reco
 | The write | Its undo |
 |------|---------------|
 | An update | Puts back each field's earlier value, and clears a field that was absent before. `write:changed-since` when one of those fields no longer holds what the write left there; an edit to any other field doesn't matter. Restored lines get new Ids. `write:no-reversal` when the earlier payee was neither a vendor nor a customer. |
-| A create | Makes a list record inactive, or enters a reversing record for a money one, once its family's file has that undo. The money family has none yet, so a money record's creation is `write:no-reversal`, with nothing sent. `qbo_write` creates no list record yet. |
+| A create | Makes a list record inactive, or enters a reversing record for a money one, once its family's file has that undo. The list family has that undo; QuickBooks renames an inactive record with the suffix ` (deleted)`, and the undo is `write:noop` for a record already inactive and `write:changed-since` for one edited since its create. The money family has none yet, so a money record's creation is `write:no-reversal`, with nothing sent. |
 
 A write is undone once: a second undo of it, or of the same record's creation, is `write:already-undone`. An undo can't itself be undone (`write:undo-of-undo`), nor can a write that never landed (`write:not-sent`). One still unanswered is settled first, by reading QuickBooks. A create that was settled that way needs `confirm_id`, the record's Id said back (`write:confirm-id`). The rules of step 5 judge an undo too. It runs with either switch file absent, the cap doesn't count it, and it needs the sweep stamp (`write:sweep`).
 
