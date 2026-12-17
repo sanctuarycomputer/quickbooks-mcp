@@ -389,6 +389,10 @@ describe('withTailOnce (528)', () => {
     expect(withTailOnce(writeError('write:stale', { receipt: KEY }, 'AX y.'), 'X y.')).toEqual(withTail(writeError('write:stale', { receipt: KEY }, 'AX y.'), 'X y.'));
     expect(text.endsWith('X y.')).toBe(false);
   });
+  it('a success’s data item is never its WARNING: item, though its text reads as one (528 task-1 T1-1)', () => {
+    const lone = { content: [{ type: 'text' as const, text: 'WARNING: X y.' }] };
+    expect(withTailOnce(lone, 'X y.')).toEqual(withTail(lone, 'X y.'));
+  });
 });
 
 // Changed by Sanctuary Computer (quickbooks-mcp-298): the write check's results (contract 1.2 §14 `check` and `settled`, spec §4): the success

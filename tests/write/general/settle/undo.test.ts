@@ -473,6 +473,17 @@ describe('what its settles find goes with the answer (Review Focus 3)', () => {
   });
 });
 
+// Changed by Sanctuary Computer (quickbooks-mcp-528), 444 finals FA2 and FB4: an undo makes step 5's linked reads too.
+it('a restore of a Bill Payment’s lines that link a vendor credit QuickBooks no longer has is write:not-found, nothing sent (528)', async () => {
+  const before = [{ Amount: 120, LinkedTxn: [{ TxnId: '6201', TxnType: 'Bill' }] }, { Amount: 1, LinkedTxn: [{ TxnId: '7', TxnType: 'VendorCredit' }] }];
+  const attempt = attemptOf({ entity: 'BillPayment', id: '6301', token: '0', before: { Line: before }, after: { Line: [{ Amount: 120, LinkedTxn: [{ TxnId: '6201', TxnType: 'Bill' }] }] } });
+  const { g, run } = undoing(rig, 'restore', {}, { attempt, plan: giving({ Line: before }) });
+  expect(reasonOf(await run())).toBe('reason: write:not-found');
+  expect(g.gets()).toContain('vendorcredit/7');
+  expect(g.intents()).toEqual([]);
+  expect(rig.posts()).toEqual([]);
+});
+
 it('a restore that names a vendor QuickBooks refuses now: its Fault is write:failed, with the receipt (Review Focus 4)', async () => {
   const { g, run, key } = undoing(rig, 'restore', {}, { plan: giving({ EntityRef: { value: '5199', type: 'Vendor' } }) });
   g.set({ post: () => ({ status: 400, body: JSON.stringify({ Fault: { Error: [{ code: '610', Message: 'made inactive' }], type: 'ValidationFault' } }) }) });
