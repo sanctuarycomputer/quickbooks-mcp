@@ -18,6 +18,7 @@ describe('CurrencyRef (C1.5)', () => {
     const { g, call } = listWorld(rig, `${path}-update`, EUR);
     const result = await call();
     expect(result.isError).toBe(true);
+    expect(textOf(result)).toMatch(/Input validation error/i);
     expect(textOf(result)).toContain('CurrencyRef can\'t change on an update');
     expect(textOf(result)).toMatch(/record\.CurrencyRef|"record",\s*"CurrencyRef"/);
     nothingSent(rig, g);
@@ -27,6 +28,7 @@ describe('CurrencyRef (C1.5)', () => {
     const result = await call();
     expect(result.isError).toBe(true);
     expect(textOf(result)).toMatch(/Input validation error/i);
+    expect(textOf(result)).toContain('CurrencyRef');
     nothingSent(rig, g);
   });
 });

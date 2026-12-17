@@ -20,9 +20,9 @@ describe('SubAccount (C2.5)', () => {
   });
   it('an update giving ParentRef sends none added (spec D2)', async () => {
     const { g, params, bodies } = listWorld(rig, 'account-update');
-    await g.call({ ...params, record: { entity: 'Account', ParentRef: { value: '35' } } });
-    expect(bodies()).toHaveLength(1);
-    expect(bodies()[0].ParentRef).toStrictEqual({ value: '35' });
-    expect(bodies()[0]).not.toHaveProperty('SubAccount');
+    expect(resultOf(await g.call({ ...params, record: { entity: 'Account', ParentRef: { value: '35' } } }))).toBe('sent');
+    const stored = Object.values(g.books['account/5301'] as Record<string, unknown>)[0] as Record<string, unknown>;
+    expect(bodies()).toStrictEqual([{ ...stored, ParentRef: { value: '35' }, sparse: false }]);
+    expect(stored).not.toHaveProperty('SubAccount');
   });
 });

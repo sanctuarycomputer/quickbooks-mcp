@@ -3,7 +3,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import type { GeneralScript } from '../receipt-rig.js';
 import { writeRig } from '../../write-rig.js';
-import { blockOf, fixtureOf, LIST, listWorld, nothingSent } from './rig.js';
+import { blockOf, fixtureOf, LIST, listWorld, nothingSent, textOf } from './rig.js';
 
 jest.setTimeout(30000);
 const rig = writeRig();
@@ -50,31 +50,40 @@ describe('each of the ten list calls (C1.3)', () => {
 });
 
 type World = ReturnType<typeof listWorld>['g'];
-type Refusal = { fixture: string; call?: string; script?: GeneralScript; set?: (g: World) => void };
+/** `text`: the server's own words under the header block, which contract §23 leaves free and this pins (T3-2). */
+type Refusal = { fixture: string; call?: string; script?: GeneralScript; set?: (g: World) => void; text: string };
 const REFUSALS: Refusal[] = [
   {
     fixture: 'customer-create-stacks-synced',
     call: 'customer-create',
     set: (g) => g.set({ onQuery: () => ({ QueryResponse: { Customer: [{ Id: '5299', SyncToken: '0', CompanyName: 'Fixture Customer Co' }] } }) }),
+    text: 'Another customer has this company name, which Stacks finds customers by; nothing was sent.',
   },
-  { fixture: 'vendor-update-inactive' },
-  { fixture: 'vendor-update-masked', call: 'vendor-update', set: (g) => g.edit('Vendor', { TaxIdentifier: '***-**-1234' }) },
-  { fixture: 'account-update-account-type' },
-  { fixture: 'item-update-item-accounts' },
-  { fixture: 'class-update-not-found', call: 'class-update', set: (g) => void delete g.books['class/5401'] },
+  { fixture: 'vendor-update-inactive', text: "Stacksbot isn't shown to have made this record, so it can't make it inactive; nothing was sent." },
+  {
+    fixture: 'vendor-update-masked',
+    call: 'vendor-update',
+    set: (g) => g.edit('Vendor', { TaxIdentifier: 'XXX-XX-1234' }),
+    text: 'The stored record carries TaxIdentifier, which QuickBooks answers masked; nothing was sent.',
+  },
+  { fixture: 'account-update-account-type', text: "An account's AccountType can't be changed; nothing was sent." },
+  { fixture: 'item-update-item-accounts', text: "An item's ExpenseAccountRef can't be changed; nothing was sent." },
+  { fixture: 'class-update-not-found', call: 'class-update', set: (g) => void delete g.books['class/5401'], text: 'QuickBooks has no such record; nothing was sent.' },
   {
     fixture: 'customer-update-read-settled-inactive',
     script: { created: ['created-read-settled.json'] },
     set: (g) => (g.books['customer/5202'] = { Customer: { Id: '5202', SyncToken: '0', DisplayName: 'Fixture Customer Two', Active: true, Balance: 0 } }),
+    text: "Stacksbot isn't shown to have made this record, so it can't make it inactive; nothing was sent.",
   },
 ];
 describe('each refusal (C1.4): its header block, with nothing sent', () => {
-  it.each(REFUSALS)('$fixture', async ({ fixture, call: name = fixture, script, set }) => {
+  it.each(REFUSALS)('$fixture', async ({ fixture, call: name = fixture, script, set, text }) => {
     const { g, call } = listWorld(rig, name, {}, script);
     set?.(g);
     const result = await call();
     expect(result.isError).toBe(true);
     expect(blockOf(result)).toBe(blockOf(fixtureOf(fixture)));
+    expect(textOf(result)).toBe(`${blockOf(fixtureOf(fixture))}\n\n${text}`);
     nothingSent(rig, g);
   });
 
@@ -82,7 +91,7 @@ describe('each refusal (C1.4): its header block, with nothing sent', () => {
     const { g, call } = listWorld(rig, 'account-update');
     g.set({ post: () => ({ status: 400, body: JSON.stringify({ Fault: { Error: [{ code: '5010', Message: 'm' }], type: 'ValidationFault' } }) }) });
     const result = await call();
-    expect(blockOf(result)).toBe(blockOf(fixtureOf('account-update-stale')));
+    expect(result).toEqual(fixtureOf('account-update-stale'));
     expect(rig.posts()).toHaveLength(1);
   });
 });
