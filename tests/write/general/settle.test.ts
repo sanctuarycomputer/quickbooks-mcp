@@ -136,7 +136,7 @@ describe('cutDiff (D8)', () => {
   ])('%j is %j', (names, cut) => expect(cutDiff(names)).toEqual(cut));
 });
 
-/** A started world with both switch files there, and what a settle needs of it. */
+/** A started world with both switch files there, and what a settle needs of it. `beforeOff` runs each time the settle turns the switches off, just before (528). */
 async function settling(intents: GeneralAttempt[], script: GeneralScript = {}, kit: Partial<WriteKit> = {}, beforeOff: () => void = () => {}) {
   const w = world(rig, {}, { general: { pending: [{ answer: { ok: true, intents } }], ...script } });
   const generalPath = join(w.dir, 'general-write-enabled');
