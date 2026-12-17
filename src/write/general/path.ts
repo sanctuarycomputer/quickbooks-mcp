@@ -375,7 +375,7 @@ async function undoSteps(company: string, { receipt, reason, confirm_id: confirm
       let deleted = false;
       // The settles' own switch, watched: the undo's send turns the switches off through deps, unwatched (`writes_off` is its own).
       const watched: Switch = {
-        isOn: (path) => sw.isOn(path),
+        ...sw,
         turnOff: async (path) => {
           const gone = await sw.turnOff(path);
           if (gone) deleted = true;
