@@ -44,6 +44,7 @@ function books(): Books & { qbo: Record<string, unknown> } {
     preferences: fixture('preferences/book-close-date.json'),
     'purchase/1001': fixture('fetched/purchase-1001.json'),
     'bill/2001': fixture('fetched/bill-2001.json'),
+    'query:Vendor': { QueryResponse: { Vendor: [{ Id: '5101', SyncToken: '2', DisplayName: 'Fixture Vendor' }] } },
   };
   for (const [id, body] of byId('accounts')) qbo[`account/${id}`] = body;
   for (const [id, body] of byId('classes')) qbo[`class/${id}`] = body;
@@ -110,9 +111,10 @@ describe('the spawned write server (D9)', () => {
       'GET account/77',
       'GET account/84',
       'GET class/12',
+      'GET query:Vendor',
     ]);
     expect(r.calls.some((c) => c.method === 'POST')).toBe(false);
-    expect(fake.requests()).toEqual([{ cmd: 'pending', company: 'garden3d' }, { cmd: 'ping' }]);
+    expect(fake.requests()).toEqual([{ cmd: 'pending', company: 'garden3d' }, { cmd: 'pending', company: 'garden3d', family: 'general' }, { cmd: 'ping' }]);
     expect(r.stdout).not.toContain('network-reached');
   });
 

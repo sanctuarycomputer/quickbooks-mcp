@@ -44,6 +44,7 @@ function books(): Books & { qbo: Record<string, unknown> } {
   const qbo: Record<string, unknown> = {
     preferences: fixture('preferences/book-close-date.json'),
     'query:Purchase': fixture('query/purchase-newest-20.json'),
+    'query:Vendor': { QueryResponse: {} },
     'purchase/1001': fixture('fetched/purchase-1001.json'),
   };
   for (const [id, body] of byId('accounts')) qbo[`account/${id}`] = body;
@@ -82,8 +83,10 @@ function run(fake: ReturnType<typeof ledgerFake>, b: Books, w: ReturnType<typeof
 }
 const okWith = (settled: Json[]): Json => ({ content: [{ type: 'text', text: JSON.stringify({ result: 'ok', note: null, settled }) }] });
 const transactionGets = (r: ProcessRun, id: string): number => r.calls.map(qboOf).filter((q) => q === `GET purchase/${id}`).length;
-const cmds = (fake: ReturnType<typeof ledgerFake>): string[] => fake.requests().map((q: any) => q.cmd);
+const cmds = (fake: ReturnType<typeof ledgerFake>): string[] => fake.requests().map((q: any) => (q.family === undefined ? q.cmd : `${q.family} ${q.cmd}`));
 const newLines = (fake: ReturnType<typeof ledgerFake>, before: number) => fake.lines().slice(before);
+/** The fake's ledger holds categorize's lines only, whatever family is asked for: the general `pending` is told there are none. */
+const NO_GENERAL = { answer: { ok: true, intents: [] } };
 const DELETED = { answer: { status: 400, body: fixture('faults/get-deleted.json') } };
 
 describe('A1.1-A1.7: settling, each run in a fresh process from the ledger alone (D9)', () => {
@@ -203,14 +206,14 @@ describe('A1.1-A1.7: settling, each run in a fresh process from the ledger alone
 
   it('A1.6: a refetch failing gives write:unknown (unknown.json whole), no entry, the ledger byte for byte as before', async () => {
     const w = disk();
-    const fake = ledgerFake(attempt('1001', '3', 1, 11 * MIN, { ago: 11 * MIN, result: 'unknown' }), { now: iso(0) });
+    const fake = ledgerFake(attempt('1001', '3', 1, 11 * MIN, { ago: 11 * MIN, result: 'unknown' }), { now: iso(0), answers: { pending: [null, NO_GENERAL] } });
     const b = books();
     b.qbo['purchase/1001'] = [{ answer: { status: 500, body: {} } }, fixture('fetched/purchase-1001.json')];
     const text = readFileSync(fake.ledger, 'utf8');
     const r = await run(fake, b, w);
     expect(r.result).toEqual(expected('unknown.json'));
     expect(readFileSync(fake.ledger, 'utf8')).toBe(text);
-    expect(cmds(fake)).toEqual(['pending', 'ping']);
+    expect(cmds(fake)).toEqual(['pending', 'general pending', 'ping']);
   });
 
   it('A1.7: settle false records nothing: ok with settled [], ping and no pending or outcome, the ledger byte for byte as before', async () => {

@@ -92,12 +92,12 @@ export function fetchQuery(entity: QueryEntity): Promise<Answer> {
   return get((realm) => queryUrl(realm, entity));
 }
 
-/** A general call's by-id read; the guard allows it in the general scope only. */
+/** A by-id read of the general tools and the write check's settling; the guard allows it in the general scope only. */
 export function fetchGeneral(path: GeneralEntity | "invoice", id: string): Promise<Answer> {
   return get((realm) => byIdUrl(realm, path, id));
 }
 
-/** One page of a general call's query, its statement whole. */
+/** One page of a query of the general tools or the write check's general parts, its statement whole. */
 export function queryPage(statement: string): Promise<Answer> {
   return get((realm) => statementUrl(realm, statement));
 }

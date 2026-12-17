@@ -1,13 +1,16 @@
 // Sanctuary Computer (quickbooks-mcp-433): what a family of general entities gives the write path, contract 1.4 §22 and §24
 // (docs/contracts/quickbooks.md in Stacksbot), and the checks start runs on what the families hold. 434 and 435 fill the list and money
 // families, 436, 443 and 444 the undo one, each in its own index file. The path sends; a build step never does.
+// Changed by Sanctuary Computer (quickbooks-mcp-443): a family may hold its own undo of a create, and the undo tools are made from `UndoServer`.
 import { z } from "zod";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { WriteTool } from "../../allowlist.js";
 import type { Failure } from "../../clients/call-context.js";
-import type { ChangeTools } from "../change.js";
+import type { WriteRuntime } from "../../helpers/register-tool.js";
 import type { CompareRow } from "./compare/compare.js";
 import type { UpdateForm } from "./compare/record.js";
 import type { GeneralEntity } from "./guard.js";
+import type { UndoParams, UndoPlan } from "./path.js";
 import type { LineKeys, Rec } from "./rules/index.js";
 import { isMoney } from "./rules/record.js";
 
@@ -40,8 +43,15 @@ export interface GeneralEntityDef {
   build(input: BuildInput): Promise<BuildAnswer>;
 }
 
-export type Family = { names: readonly string[]; entities: readonly GeneralEntityDef[] };
-export type UndoFamily = { names: readonly string[]; tools: (tools: ChangeTools) => readonly WriteTool[] };
+/** `undoCreate` undoes a create of its records; a family without one answers `write:no-reversal`. */
+export type Family = { names: readonly string[]; entities: readonly GeneralEntityDef[]; undoCreate?: UndoPlan };
+/** What the undo tools are made with: path.ts's `runUndo` on this server, its entities by name, and each family's own undo of a create. */
+export type UndoServer = {
+  run: (company: string, params: UndoParams, plan: UndoPlan, runtime: WriteRuntime) => Promise<CallToolResult>;
+  entities: ReadonlyMap<string, GeneralEntityDef>;
+  creates: { readonly list?: UndoPlan; readonly money?: UndoPlan };
+};
+export type UndoFamily = { names: readonly string[]; tools: (server: UndoServer) => readonly WriteTool[] };
 export type GeneralFamilies = { list: Family; money: Family; undo: UndoFamily };
 
 /** Contract §22's twelve, in `entities.json`'s order. */

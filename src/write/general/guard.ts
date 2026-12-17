@@ -1,6 +1,7 @@
 // Sanctuary Computer (quickbooks-mcp-432): the general tools' guard rules, contract 1.4 §25 (docs/contracts/quickbooks.md in Stacksbot): the
 // by-id reads, up to 20 queries a call, and the create and update a general capability allows. Pure: no network, no state. Only the general
-// tools are decided here: categorize's rules stay guard-rules.ts's, which never imports this file. 291's `decide` answers what isn't matched.
+// tools and the write check's two general parts (443) are decided here: categorize's rules stay guard-rules.ts's, which never imports this
+// file. 291's `decide` answers what isn't matched.
 import { decide, type GuardContext, type GuardRequest } from "../../clients/guard-decide.js";
 // The hash comes through guard-rules.ts: Jest's module loader fails when two files of the probe's graph load canonical.ts at once.
 import { asDry, hasApiKey, inCall, refuse, sha256Hex, snapshot, type DryDecision, type Unmatched, type WriteDecision } from "../guard-rules.js";
@@ -32,7 +33,7 @@ export type GeneralDryDecision =
   | Exclude<DryDecision, { answer: "allowed-with-capability" }>
   | { answer: "allowed-with-capability"; rule: "write-update"; form: GeneralForm; text: string; url: string };
 
-/** The queries one general call may make, resends included (§25 `general-query`). */
+/** The queries a call may make for these rules to allow its next: all of the call's count, resends included (§25 `general-query`). */
 export const GENERAL_QUERIES = 20;
 /** §26: 40 lowercase hex characters. */
 const REQUESTID = /^[0-9a-f]{40}$/;
