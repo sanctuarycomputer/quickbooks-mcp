@@ -23,6 +23,7 @@ const ok = (change: Partial<ChangeItem> = {}, head: Json = {}) => () => writeSuc
 /** Each fixture from its parts. */
 const RENDERED: Record<string, () => unknown> = {
   'qbo_categorize_purchase/account.json': err('write:account', 'type', { id: '40', AccountType: 'Income' }),
+  'qbo_categorize_purchase/already-undone.json': err('write:already-undone', ''),
   'qbo_categorize_purchase/cap.json': err('write:cap', ''),
   'qbo_categorize_purchase/class.json': err('write:class', 'inactive', { id: '13' }),
   'qbo_categorize_purchase/closed-after-send.json': err('write:closed', 'after-send', {}, { receipt: KEY, code: '6210', intuit_tid: 'fake-tid-0003' }),
@@ -57,6 +58,7 @@ const RENDERED: Record<string, () => unknown> = {
   'qbo_categorize_bill/stacks-bill-intercompany.json': err('write:stacks-bill', 'private-note'),
   'qbo_categorize_bill/stacks-bill.json': err('write:stacks-bill', 'doc-number'),
   'qbo_undo_change/account.json': err('write:account', 'undo', { id: '77' }),
+  'qbo_undo_change/already-undone.json': err('write:already-undone', ''),
   'qbo_undo_change/changed-since.json': err('write:changed-since', ''),
   'qbo_undo_change/class.json': err('write:class', 'undo', { id: '12' }),
   'qbo_undo_change/closed.json': err('write:closed', 'undo'),
@@ -77,7 +79,7 @@ describe('every write tool-results file, rendered from its parts (A3.3\'s render
   it('the list holds every file of the three directories, and no other', () => {
     const files = DIRS.flatMap((dir) => readdirSync(fakePath(`tool-results/${dir}`)).map((name) => `${dir}/${name}`)).sort();
     expect(Object.keys(RENDERED).sort()).toEqual(files);
-    expect(files).toHaveLength(41);
+    expect(files).toHaveLength(43);
   });
   it.each(Object.keys(RENDERED))('%s', (file) => {
     expect(RENDERED[file]()).toEqual(result(file));
@@ -248,6 +250,7 @@ const TABLE: Array<[string, string, string]> = [
   ['write:changed-since', '', 'Someone changed these lines since; nothing was sent.'],
   ['write:not-sent', '', 'That change was never sent.'],
   ['write:undo-of-undo', '', 'That receipt is itself an undo; categorize again instead.'],
+  ['write:already-undone', '', 'This transaction was reversed, or its create undone; nothing was sent.'],
   ['fork-error', '', 'The server failed before it could read QuickBooks.'],
 ];
 

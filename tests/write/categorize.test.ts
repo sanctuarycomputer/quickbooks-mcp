@@ -877,6 +877,7 @@ describe('the rest of A3.3’s list through the server (change.test.ts holds eac
     ['qbo_categorize_purchase/sent-ledger-only.json', { intent: ['intent-ok.json'], outcome: [{ answer: { ok: true, notion: false } }] }, {}],
     ['qbo_categorize_purchase/sent-recorded-none.json', { intent: ['intent-ok.json'], outcome: [{ answer: { ok: false, reason: 'failed', cause: 'ledger' } }] }, {}],
     ['qbo_categorize_purchase/cap.json', { intent: ['intent-cap-intents.json'] }, {}],
+    ['qbo_categorize_purchase/already-undone.json', { intent: [{ answer: { ok: false, reason: 'write:already-undone', cause: 'already-undone' } }] }, {}],
     ['qbo_categorize_purchase/receipt-failed-appended.json', { intent: ['intent-receipt-failed.json'] }, {}],
   ])('%s', async (rel, script) => {
     const w = world(rig, script);

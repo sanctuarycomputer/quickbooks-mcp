@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "reason: write:already-undone\n\nThis transaction was reversed, or its create undone; nothing was sent."
+    }
+  ],
+  "isError": true
+}
