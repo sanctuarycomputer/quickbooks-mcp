@@ -81,6 +81,25 @@ describe('A1.4: nothing registered or sent unless the intent answers exactly ok'
   });
 });
 
+describe('529: an intent refused write:already-undone (523) answers its own words, never receipt-failed', () => {
+  const UNDONE = { ok: false, reason: 'write:already-undone', cause: 'already-undone' };
+  it.each<[string, any, Json]>([
+    ['write:already-undone, no key: already-undone.json', { answer: UNDONE }, expected('already-undone.json')],
+    ['write:already-undone with another transaction’s key: already-undone.json (the key isn’t this attempt’s)', { answer: { ...UNDONE, key: KEY.replace(':1001:', ':1002:') } }, expected('already-undone.json')],
+    ['write:already-undone with this call’s key: the appended intent’s receipt-failed, as any keyed not-ok', { answer: { ...UNDONE, key: KEY } }, expected('receipt-failed-appended.json')],
+    // the reason decides, never the cause, and only an ok that is false (task-3 TC1, TC2)
+    ['write:already-undone with no cause: already-undone.json (the reason decides)', { answer: { ok: false, reason: 'write:already-undone' } }, expected('already-undone.json')],
+    ['write:receipt-failed with cause already-undone: receipt-failed.json (the cause alone decides nothing)', { answer: { ok: false, reason: 'write:receipt-failed', cause: 'already-undone' } }, expected('receipt-failed.json')],
+    ['an ok neither true nor false naming write:already-undone: receipt-failed.json', { answer: { ...UNDONE, ok: 'false' } }, expected('receipt-failed.json')],
+  ])('%s; no POST, registry size 0, no outcome', async (_label, step, want) => {
+    const w = world(rig, { intent: [step] });
+    w.post = () => stored();
+    const { client, mode } = await w.start();
+    expect(await client.callTool(args())).toEqual(want);
+    expect([rig.posts(), mode.registry.size, cmds(w)]).toEqual([[], 0, ['intent']]);
+  });
+});
+
 describe('A1.10: recorded, through the flow', () => {
   it.each<[string, any, Json]>([
     ['{ ok: true, notion: true }: notion', { answer: { ok: true, notion: true } }, expected('sent.json')],

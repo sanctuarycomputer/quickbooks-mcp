@@ -10,6 +10,9 @@
 // refetched body as §17 does, any Fault before the entity, for step 6 here and undo's settle alike (task-8-2 TN1). After undo's settle found
 // a sent-diff, every result ends once with what the switch file shows last: the attempt's own turnOff when it ran, else the settle's
 // (`settledTail`, task-9-1 TR1, TR5, TR8, and the follow-up's N02).
+// Changed in 529: an intent the receipt command refused `write:already-undone` (523: the record was reversed or its create undone) answers
+// that reason with its own words, for categorize and undo alike, unless the answer carries this attempt's key (then, as any keyed not-ok,
+// the appended intent's receipt-failed).
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { currentCall, setCallToken, type Failure } from "../clients/call-context.js";
 import type { WriteRuntime } from "../helpers/register-tool.js";
@@ -243,6 +246,7 @@ async function change(ctx: ChangeContext, s: SendState): Promise<CallToolResult>
   if (!asked.ok) {
     // The cap is categorize's alone (§14, §18 step 13).
     if (asked.cap === true && ctx.categorize) return refuse("write:cap");
+    if (asked.undone === true && asked.key === undefined) return refuse("write:already-undone");
     if (asked.key === undefined) return refuse("write:receipt-failed", { case: "intent" });
     return writeError("write:receipt-failed", { receipt: asked.key }, freeText("write:receipt-failed", "intent-key", {}));
   }

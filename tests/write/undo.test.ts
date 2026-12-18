@@ -272,10 +272,17 @@ describe('Q8: the undo’s own intent answered not ok (A2.2), nothing sent', () 
     ['with this call’s key (intent-receipt-failed.json’s answer, its key …:4:1)', { ...vector('intent-receipt-failed.json').answer, key: NEW }, intentKeyText(NEW)],
     ['with a key for another attempt (the undone one)', { ...vector('intent-receipt-failed.json').answer, key: KEY }, INTENT_NO_KEY],
     ['write:cap (intent-cap-intents.json): never the cap for undo, the no-key text', vector('intent-cap-intents.json').answer, INTENT_NO_KEY],
+    ['write:already-undone with this call’s key (529): the appended intent’s receipt, not already-undone', { ok: false, reason: 'write:already-undone', cause: 'already-undone', key: NEW }, intentKeyText(NEW)],
   ])('%s', async (_label, answer, text) => {
     const w = undoWorld(answered(answer));
     const { client, mode } = await w.start();
     expect(await client.callTool(undo())).toEqual(errorText(text));
+    expect([cmds(w), rig.posts(), mode.registry.size]).toEqual([['lookup', 'intent'], [], 0]);
+  });
+  it('write:already-undone (523): already-undone.json, never receipt-failed', async () => {
+    const w = undoWorld(answered({ ok: false, reason: 'write:already-undone', cause: 'already-undone' }));
+    const { client, mode } = await w.start();
+    expectFile(await client.callTool(undo()), `${UNDO}/already-undone.json`);
     expect([cmds(w), rig.posts(), mode.registry.size]).toEqual([['lookup', 'intent'], [], 0]);
   });
 });
