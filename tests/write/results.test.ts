@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'fs';
 import { fakePath } from '../helpers/server.js';
 import { errorResult, REASON_TEXT } from '../../src/helpers/tool-result.js';
 import * as resultsModule from '../../src/write/results.js';
-import { checkError, checkSuccess, checkText, forkReason, freeText, SWITCH_TAIL, withTail, writeError, writeSuccess, type ChangeItem, type SettledEntry } from '../../src/write/results.js';
+import { checkError, checkSuccess, checkText, forkReason, freeText, SWITCH_TAIL, withTail, withTailOnce, writeError, writeSuccess, type ChangeItem, type SettledEntry } from '../../src/write/results.js';
 
 type Json = Record<string, any>;
 const DIRS = ['qbo_categorize_purchase', 'qbo_categorize_bill', 'qbo_undo_change'];
@@ -340,7 +340,7 @@ describe('forkReason: 286\'s result, its trailing (<3 digits>) cut (spec §3)', 
 const errorOf = (f: Json) => errorResult(f as any, []);
 
 it('results.ts exports exactly these', () => {
-  expect(Object.keys(resultsModule).sort()).toEqual(['SWITCH_TAIL', 'checkError', 'checkSuccess', 'checkText', 'forkReason', 'freeText', 'withTail', 'writeError', 'writeSuccess']);
+  expect(Object.keys(resultsModule).sort()).toEqual(['SWITCH_TAIL', 'checkError', 'checkSuccess', 'checkText', 'forkReason', 'freeText', 'withTail', 'withTailOnce', 'writeError', 'writeSuccess']);
 });
 
 describe('task-9-1 TR1, TR5: the settle sentences, and a result that ends with one', () => {
@@ -356,6 +356,47 @@ describe('task-9-1 TR1, TR5: the settle sentences, and a result that ends with o
   it('a success: a WARNING: item after the data item, the data item unchanged and no isError', () => {
     const r = ok()();
     expect(withTail(r, 'X y.')).toEqual({ content: [...r.content, { type: 'text', text: 'WARNING: X y.' }] });
+  });
+  // Changed by Sanctuary Computer (quickbooks-mcp-528): withTail itself still adds its sentence every time.
+  it('withTail adds the sentence each time it is asked, as categorize has always had it (528)', () => {
+    const e = writeError('write:stale', { receipt: KEY }, freeText('write:stale', '', {}));
+    const text = (e.content[0] as { text: string }).text;
+    expect(withTail(withTail(e, 'X y.'), 'X y.')).toEqual({ content: [{ type: 'text', text: `${text} X y. X y.` }], isError: true });
+    const r = ok()();
+    expect(withTail(withTail(r, 'X y.'), 'X y.').content).toEqual([...r.content, { type: 'text', text: 'WARNING: X y.' }, { type: 'text', text: 'WARNING: X y.' }]);
+  });
+});
+
+// Changed by Sanctuary Computer (quickbooks-mcp-528): a result that ends with a sentence once (444 finals FA5, FB2).
+describe('withTailOnce (528)', () => {
+  const e = writeError('write:stale', { receipt: KEY }, freeText('write:stale', '', {}));
+  const text = (e.content[0] as { text: string }).text;
+  const r = ok()();
+  it('a result without the sentence gains it as withTail gives it', () => {
+    expect(withTailOnce(e, 'X y.')).toEqual(withTail(e, 'X y.'));
+    expect(withTailOnce(r, 'X y.')).toEqual(withTail(r, 'X y.'));
+  });
+  it('one that ends with it already is returned as it is', () => {
+    const ended = withTail(e, 'X y.');
+    expect(withTailOnce(ended, 'X y.')).toBe(ended);
+    const warned = withTail(r, 'X y.');
+    expect(withTailOnce(warned, 'X y.')).toBe(warned);
+  });
+  it('the sentence elsewhere, or another sentence last, is no end: it is added', () => {
+    const inside = writeError('write:stale', { receipt: KEY }, 'A X y. b.');
+    expect(withTailOnce(inside, 'X y.')).toEqual(withTail(inside, 'X y.'));
+    expect(withTailOnce(withTail(r, 'Z.'), 'X y.').content).toEqual([...r.content, { type: 'text', text: 'WARNING: Z.' }, { type: 'text', text: 'WARNING: X y.' }]);
+    expect(withTailOnce(writeError('write:stale', { receipt: KEY }, 'AX y.'), 'X y.')).toEqual(withTail(writeError('write:stale', { receipt: KEY }, 'AX y.'), 'X y.'));
+    expect(text.endsWith('X y.')).toBe(false);
+    // Changed by Sanctuary Computer (quickbooks-mcp-528), finals FA3 and FB3: only the last item is read, and only whole.
+    const earlier = withTail(withTail(r, 'X y.'), 'Z.');
+    expect(withTailOnce(earlier, 'X y.').content).toEqual([...earlier.content, { type: 'text', text: 'WARNING: X y.' }]);
+    const near = withTail(r, 'A X y.');
+    expect(withTailOnce(near, 'X y.')).toEqual(withTail(near, 'X y.'));
+  });
+  it('a success’s data item is never its WARNING: item, though its text reads as one (528 task-1 T1-1)', () => {
+    const lone = { content: [{ type: 'text' as const, text: 'WARNING: X y.' }] };
+    expect(withTailOnce(lone, 'X y.')).toEqual(withTail(lone, 'X y.'));
   });
 });
 

@@ -136,8 +136,8 @@ describe('cutDiff (D8)', () => {
   ])('%j is %j', (names, cut) => expect(cutDiff(names)).toEqual(cut));
 });
 
-/** A started world with both switch files there, and what a settle needs of it. */
-async function settling(intents: GeneralAttempt[], script: GeneralScript = {}, kit: Partial<WriteKit> = {}) {
+/** A started world with both switch files there, and what a settle needs of it. `beforeOff` runs each time the settle turns the switches off, just before (528). */
+async function settling(intents: GeneralAttempt[], script: GeneralScript = {}, kit: Partial<WriteKit> = {}, beforeOff: () => void = () => {}) {
   const w = world(rig, {}, { general: { pending: [{ answer: { ok: true, intents } }], ...script } });
   const generalPath = join(w.dir, 'general-write-enabled');
   writeFileSync(generalPath, '');
@@ -148,7 +148,7 @@ async function settling(intents: GeneralAttempt[], script: GeneralScript = {}, k
   const run = () =>
     rig.inCall(() =>
       mode.inGeneral(async () => {
-        const out = await settlePending({ company: 'garden3d', door: { cfg: runtime.cfg, kit: mode.kit }, wall: mode.kit.wall, entities, turnOffBoth: () => turnOffBoth(mode.sw, mode.kit, runtime.cfg) });
+        const out = await settlePending({ company: 'garden3d', door: { cfg: runtime.cfg, kit: mode.kit }, wall: mode.kit.wall, entities, turnOffBoth: () => (beforeOff(), turnOffBoth(mode.sw, mode.kit, runtime.cfg)) });
         failure = currentCall()!.failure;
         return out;
       }),
@@ -253,6 +253,34 @@ describe('settlePending', () => {
     w.books['purchase/6101'] = { Purchase: { Id: '6101', SyncToken: '6' } } as any;
     expect(await run()).toEqual({ ok: true, off: false, tail: "The switch file couldn't be deleted; delete it by hand." });
     expect(files()).toEqual([true, false]);
+  });
+
+  // Changed by Sanctuary Computer (quickbooks-mcp-528), 444 final FB3: a settle stopped between the two leaves writes off, the safe side.
+  it('turns the switches off before it asks for the outcome (528)', async () => {
+    const asked: number[] = [];
+    const s = await settling([attempt()], { outcome: [OK] }, {}, () => asked.push(s.outcomes().length));
+    s.w.books['purchase/6101'] = { Purchase: { Id: '6101', SyncToken: '6' } } as any;
+    expect(await s.run()).toEqual({ ...SETTLED, off: true });
+    expect(asked).toEqual([0]);
+    expect(s.outcomes()).toMatchObject([{ cmd: 'outcome', result: 'sent-diff' }]);
+  });
+
+  // Changed by Sanctuary Computer (quickbooks-mcp-528), final FA2: the switch-off has finished, not only begun, before the outcome is asked.
+  it('both switch files are gone before the outcome is asked, though deleting them is slow (528)', async () => {
+    const { fs } = createKit();
+    const at: number[] = [];
+    const asked: { outcomes?: () => unknown[] } = {};
+    const unlink = (async (path: string) => {
+      await new Promise((done) => setTimeout(done, 300));
+      await fs.unlink(path);
+      at.push(asked.outcomes!().length);
+    }) as typeof fs.unlink;
+    const s = await settling([attempt()], { outcome: [OK] }, { fs: { stat: fs.stat, unlink } });
+    asked.outcomes = s.outcomes;
+    s.w.books['purchase/6101'] = { Purchase: { Id: '6101', SyncToken: '6' } } as any;
+    expect(await s.run()).toEqual({ ...SETTLED, off: true });
+    expect(at).toEqual([0, 0]);
+    expect(s.outcomes()).toMatchObject([{ cmd: 'outcome', result: 'sent-diff' }]);
   });
 
   it('a failed settle leaves no failure on the call', async () => {

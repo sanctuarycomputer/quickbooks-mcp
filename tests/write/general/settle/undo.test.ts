@@ -405,6 +405,100 @@ describe('what its settles find goes with the answer (Review Focus 3)', () => {
     expect(rig.posts()).toEqual([]);
   });
 
+  // Changed by Sanctuary Computer (quickbooks-mcp-528), 444 finals FA5 and FB2: the undo's own send that turns the switches off again adds the by-hand sentence itself; the undo adds none.
+  /** QuickBooks stores the restore's body with PrivateNote kept, so the send is sent-diff; `over` goes on top. */
+  const storedDiff = (g: ReturnType<typeof own>['g'], over: Rec = {}) =>
+    g.set({ post: (call) => ({ status: 200, body: JSON.stringify({ Purchase: { ...JSON.parse(call.body), PrivateNote: 'kept', SyncToken: '7', ...over } }) }) });
+  const times = (text: string, sentence: string): number => text.split(sentence).length - 1;
+
+  it('a file stuck at the settle and the undo’s own send sent-diff: the by-hand sentence once (528)', async () => {
+    const { g, run } = own();
+    storedDiff(g);
+    await g.start(kit);
+    const result = await run();
+    expect(lineOf(result)).toMatchObject({ result: 'sent-diff', op: 'restore', writes_off: false });
+    expect(result.content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${STUCK}` }]);
+  });
+
+  it('a file stuck at the settle and the undo’s own send answered with another Id: the error holds the by-hand sentence once (528)', async () => {
+    const { g, run } = own();
+    storedDiff(g, { Id: '6199' });
+    await g.start(kit);
+    const result = await run();
+    expect(result.isError).toBe(true);
+    expect(result.content).toHaveLength(1);
+    expect(textOf(result)).toContain('note: id-mismatch');
+    expect(times(textOf(result), STUCK)).toBe(1);
+    expect(textOf(result).endsWith(` ${STUCK}`)).toBe(true);
+  });
+
+  // Changed by Sanctuary Computer (quickbooks-mcp-528), 444 final FB1: "Writes are switched off." only when a turnOff in this call deleted a file, as src/write/undo.ts says it.
+  it('both files gone before the call, its own attempt settled sent-diff, the restore sent: no sentence (528)', async () => {
+    const { g, run, files } = own();
+    rmSync(g.switchPath);
+    rmSync(g.generalPath);
+    const result = await run();
+    expect(g.outcomes()).toMatchObject([{ key: lost.intent.key, result: 'sent-diff' }, { result: 'sent' }]);
+    expect(lineOf(result)).toMatchObject({ result: 'sent', op: 'restore', writes_off: false });
+    expect(result.content).toHaveLength(1);
+    expect(files()).toEqual([false, false]);
+  });
+
+  it('both files gone before the call, and the plan refuses: the refusal alone (528)', async () => {
+    const u = undoing(rig, 'restore', { lookup: [found(lost), found(landed)] }, { attempt: lost, plan: async () => ({ ok: false, reason: 'write:no-reversal', detail: { case: 'linked' } }) });
+    u.g.edit('Purchase', { SyncToken: '6', EntityRef: { value: '5101', type: 'Vendor' }, PrivateNote: 'other' });
+    rmSync(u.g.switchPath);
+    rmSync(u.g.generalPath);
+    expect(await u.run()).toEqual(undoFixture('no-reversal-linked'));
+  });
+
+  it('a settle that deleted both, then another that found both gone: still the deleted sentence (528)', async () => {
+    const other = attemptOf({ n: 2, result: 'unknown', minutes: 20, after: lost.intent.after as Rec });
+    const { g, run } = own({ pending: [{ answer: { ok: true, intents: [other] } }], outcome: [OK, OK, OK] });
+    const result = await run();
+    expect(g.outcomes()).toMatchObject([{ key: lost.intent.key, result: 'sent-diff' }, { key: other.intent.key, result: 'sent-diff' }, { result: 'sent' }]);
+    expect(result.content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${OFF}` }]);
+  });
+
+  // Changed by Sanctuary Computer (quickbooks-mcp-528), finals FB1 and FA1: one file's deletion is enough, whichever file it is.
+  it.each([
+    ['the general file gone before the call, the settle deleted write-enabled', 'generalPath'],
+    ['write-enabled gone before the call, the settle deleted the general file', 'switchPath'],
+  ] as const)('%s: the deleted sentence once (528)', async (_name, gone) => {
+    const { g, run, files } = own();
+    rmSync(g[gone]);
+    const result = await run();
+    expect(lineOf(result)).toMatchObject({ result: 'sent', op: 'restore', writes_off: false });
+    expect(result.content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${OFF}` }]);
+    expect(files()).toEqual([false, false]);
+  });
+
+  // Changed by Sanctuary Computer (quickbooks-mcp-528), final FB2: a deletion beside a stuck file is kept, so a later settle that finds both gone still says it.
+  it('a settle deleted one file and left the other stuck, a person removed it, a later settle found both gone: the deleted sentence (528)', async () => {
+    const other = attemptOf({ n: 2, result: 'unknown', minutes: 20, after: lost.intent.after as Rec });
+    const { g, run, files } = own({ pending: [{ answer: { ok: true, intents: [other] } }], outcome: [OK, OK, OK] });
+    // write-enabled the fork can't delete; once the first settle has turned the general file off, a person removes it by hand.
+    const wall = () => {
+      if (!existsSync(g.generalPath) && existsSync(g.switchPath)) rmSync(g.switchPath);
+      return STAMP_NOW;
+    };
+    await g.start({ ...kit, wall });
+    const result = await run();
+    expect(g.outcomes()).toMatchObject([{ key: lost.intent.key, result: 'sent-diff' }, { key: other.intent.key, result: 'sent-diff' }, { result: 'sent' }]);
+    expect(files()).toEqual([false, false]);
+    expect(result.content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${OFF}` }]);
+  });
+
+  // Changed by Sanctuary Computer (quickbooks-mcp-528), final FB4: the undo's own send is not watched; its deletion is `writes_off`, with no sentence.
+  it('no settle touched a switch, and the undo’s own send sent-diff turned both off: writes_off, no sentence (528)', async () => {
+    const u = undoing(rig, 'restore');
+    storedDiff(u.g);
+    const result = await u.run();
+    expect(lineOf(result)).toMatchObject({ result: 'sent-diff', op: 'restore', writes_off: true });
+    expect(result.content).toHaveLength(1);
+    expect(u.files()).toEqual([false, false]);
+  });
+
   it.each([
     ['stuck', kit, STUCK],
     ['deleted', {}, OFF],
@@ -416,6 +510,17 @@ describe('what its settles find goes with the answer (Review Focus 3)', () => {
     const { content } = await u.run();
     expect(content[1]).toEqual({ type: 'text', text: `WARNING: ${said}` });
   });
+});
+
+// Changed by Sanctuary Computer (quickbooks-mcp-528), 444 finals FA2 and FB4: an undo makes step 5's linked reads too.
+it('a restore of a Bill Payment’s lines that link a vendor credit QuickBooks no longer has is write:not-found, nothing sent (528)', async () => {
+  const before = [{ Amount: 120, LinkedTxn: [{ TxnId: '6201', TxnType: 'Bill' }] }, { Amount: 1, LinkedTxn: [{ TxnId: '7', TxnType: 'VendorCredit' }] }];
+  const attempt = attemptOf({ entity: 'BillPayment', id: '6301', token: '0', before: { Line: before }, after: { Line: [{ Amount: 120, LinkedTxn: [{ TxnId: '6201', TxnType: 'Bill' }] }] } });
+  const { g, run } = undoing(rig, 'restore', {}, { attempt, plan: giving({ Line: before }) });
+  expect(reasonOf(await run())).toBe('reason: write:not-found');
+  expect(g.gets()).toContain('vendorcredit/7');
+  expect(g.intents()).toEqual([]);
+  expect(rig.posts()).toEqual([]);
 });
 
 it('a restore that names a vendor QuickBooks refuses now: its Fault is write:failed, with the receipt (Review Focus 4)', async () => {
