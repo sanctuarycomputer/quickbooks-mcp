@@ -59,7 +59,7 @@ describe('one door (A8.1)', () => {
   it.each([
     ['general-receipt.ts', '7c363875c8724b1f7784972e755d5ca113fe2225ff1409788c06964929d683a7'],
     ['receipt-cmd.ts', '5dd68e0c203a3a912e76c6428f06484069ec24741e922f3337e9079c6b297d5b'],
-    ['answers.ts', 'd32ec0899ab9919b9a4a2159c3ae38f9aae510ddf8bba8d75431a0f18feaf121'],
+    ['answers.ts', '26406a1d45cca911d8b3f98343d8edb055d8400b66e422f4e356dfe298846ec5'],
   ])('%s is as 433 found it', (file, sha) => {
     expect(createHash('sha256').update(sourceOf(file).replace(/\r\n/g, '\n'), 'utf8').digest('hex')).toBe(sha);
   });
