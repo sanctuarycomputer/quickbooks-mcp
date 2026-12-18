@@ -149,12 +149,13 @@ function ownKey(key: unknown, attempt: { company: string; type: string; id: stri
 
 /**
  * The intent's answer (A1.4): ok only for exactly `{ ok: true, key, n }` whose `key` is this attempt's with that integer `n`. Not ok
- * otherwise, with `cap` on `{ ok: false, reason: "write:cap" }` and `key` only when a not-ok answer's key is this attempt's (spec §3 T7).
+ * otherwise, with `cap` on `{ ok: false, reason: "write:cap" }`, `undone` on `{ ok: false, reason: "write:already-undone" }` (523's refusal,
+ * 529) and `key` only when a not-ok answer's key is this attempt's (spec §3 T7).
  */
 export function intentOk(
   answer: unknown,
   attempt: { company: string; type: string; id: string; syncToken: string },
-): { ok: true; key: string; n: number } | { ok: false; key?: string; cap?: true } {
+): { ok: true; key: string; n: number } | { ok: false; key?: string; cap?: true; undone?: true } {
   if (!isRecord(answer)) return { ok: false };
   if (answer.ok === true) {
     const { key, n } = answer;
@@ -162,7 +163,8 @@ export function intentOk(
     return ok ? { ok: true, key: key as string, n: n as number } : { ok: false };
   }
   if (answer.ok !== false) return { ok: false };
-  return { ok: false, ...ownKey(answer.key, attempt), ...(answer.reason === "write:cap" ? { cap: true as const } : {}) };
+  const reason = answer.reason === "write:cap" ? { cap: true as const } : answer.reason === "write:already-undone" ? { undone: true as const } : {};
+  return { ok: false, ...ownKey(answer.key, attempt), ...reason };
 }
 
 /**

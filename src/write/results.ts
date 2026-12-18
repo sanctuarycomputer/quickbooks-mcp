@@ -156,6 +156,7 @@ const TEXTS = table({
   "write:changed-since": one("Someone changed these lines since; nothing was sent."),
   "write:not-sent": one("That change was never sent."),
   "write:undo-of-undo": one("That receipt is itself an undo; categorize again instead."),
+  "write:already-undone": one("This transaction was reversed, or its create undone; nothing was sent."),
   // A refused registration (QA1): 286's text.
   "fork-error": one(REASON_TEXT["fork-error"]),
 });
