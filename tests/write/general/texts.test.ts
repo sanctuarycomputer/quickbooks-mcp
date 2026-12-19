@@ -175,6 +175,23 @@ describe('the undo entry\'s texts (444 A2.12)', () => {
     expect((generalError(reason, kase, {}) as Result).content[0].text.split('\n\n')[1]).toBe(text);
   });
 
+  // 530: the narrowed steps give a reason for each case 436's reversal rows answer `narrowed` (436 spec D5, D8-D12), inside the
+  // parenthesis that lists the "Only when" reasons.
+  it.each([
+    ['D5, an amount in a fraction of a cent', 'an amount in a fraction of a cent'],
+    ["D5, a stored total other than the lines' sum", 'a total other than what its lines post'],
+    ['D8, an account read with no AccountType', 'an account with no type'],
+    ['D9, a journal line of a kind the row does not read', "another kind of line its row doesn't read"],
+    ['D10, a tax part on a journal entry', 'a tax part on a journal entry'],
+    ['D11, a card line whose BillableStatus is held', 'a line marked billable or billed'],
+    ['D12, a journal line whose BillableStatus is held', 'a line marked billable or billed'],
+    ['a Purchase with no account, no lines or a payment type with no row', 'a purchase with no account, no lines or a payment type with no row'],
+  ])('narrowed names %s', (_kase, words) => {
+    const text = (generalError('write:no-reversal', 'narrowed', {}) as Result).content[0].text;
+    const reasons = /"Only when" \(([^)]*)\)\. In QuickBooks/.exec(text)?.[1] ?? '';
+    expect(reasons).toContain(words);
+  });
+
   it("qbo_write's texts of the same reasons are unchanged", () => {
     expect((generalError('write:unknown', '', {}) as Result).content[0].text).toBe(result('unknown').content[0].text.replace(/\nreceipt: [^\n]*/, ''));
     expect((generalError('write:already-undone', '', {}) as Result).content[0].text).toBe("reason: write:already-undone\n\nAn undo of this record's create stands; nothing was sent.");

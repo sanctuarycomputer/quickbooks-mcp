@@ -2,6 +2,7 @@
 // error's free text by reason and case under §14's header block, and a sent write's one `change` line. Categorize's texts stay in
 // results.ts: §23 words its own.
 // Changed by Sanctuary Computer (quickbooks-mcp-444): the undo entry's reasons and cases (contract 1.4 §27; qbo_undo_write's fixtures).
+// Changed by Sanctuary Computer (quickbooks-mcp-530): the `narrowed` by-hand steps name every case 436's reversal rows narrow.
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { REASON_TEXT } from "../../helpers/tool-result.js";
 import { writeError, type Head } from "../results.js";
@@ -65,7 +66,7 @@ const TEXTS: Readonly<Record<string, Cases>> = Object.freeze({
     linked:
       "Stacksbot can't reverse this record: since it was made it has been linked to another transaction or paid in part. In QuickBooks, unlink or unapply it first, then enter the reversing record by hand.",
     narrowed:
-      'Stacksbot can\'t reverse this record: it is outside its Reversals row\'s "Only when" (an item-based line, a currency other than the home one, a line on Accounts Payable or Receivable, a customer on an expense account, or a payee that isn\'t a vendor or customer). In QuickBooks, enter the reversing record by hand from the record as it stands.',
+      'Stacksbot can\'t reverse this record: it is outside its Reversals row\'s "Only when" (an item-based line or another kind of line its row doesn\'t read, a currency other than the home one, a line on Accounts Payable or Receivable, a customer on an expense account, a payee that isn\'t a vendor or customer, an amount in a fraction of a cent or a total other than what its lines post, an account with no type, a tax part on a journal entry, a line marked billable or billed, or a purchase with no account, no lines or a payment type with no row). In QuickBooks, enter the reversing record by hand from the record as it stands.',
     "restore-payee":
       "Stacksbot can't put this payee back: the record's earlier payee wasn't a vendor or customer, which the general tools can't name. In QuickBooks, open the record and set the payee back by hand from the receipt's before-values.",
   }),
