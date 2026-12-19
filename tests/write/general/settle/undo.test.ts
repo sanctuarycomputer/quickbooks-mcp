@@ -1,20 +1,72 @@
 // Sanctuary Computer (quickbooks-mcp-444): the undo entry sends, contract 1.4 §24 and §27 (docs/contracts/quickbooks.md in Stacksbot):
 // each kind's one POST and its intent, the build step and the rules it still passes, a clear, and a reversal's second read of its original.
 import { describe, expect, it, jest } from '@jest/globals';
-import { existsSync, rmSync, writeFileSync } from 'fs';
+import { EventEmitter } from 'events';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { basename } from 'path';
+import { fileURLToPath, pathToFileURL } from 'url';
+import vm from 'vm';
 import { CLEAR } from '../../../../src/write/general/compare/record.js';
 import type { BuildInput, GeneralEntityDef } from '../../../../src/write/general/family.js';
 import { ENTITIES as MONEY } from '../../../../src/write/general/money/index.js';
 import type { UndoPlan } from '../../../../src/write/general/path.js';
 import type { Rec } from '../../../../src/write/general/rules/index.js';
-import { createKit } from '../../../../src/write/kit.js';
+import { canonicalJson, sha256Hex } from '../../../../src/write/canonical.js';
+import { journalEntry } from '../../../../src/write/general/money/tools/entities.js';
+import { planRestore } from '../../../../src/write/general/undo/restore.js';
+import { createKit, type WriteKit } from '../../../../src/write/kit.js';
 import { contractEntity, generalCall, qboPath, STAMP_NOW, writeRig } from '../../write-rig.js';
 import { OK } from './settle-rig.js';
-import { attemptOf, digestsOf, found, KINDS, lineOf, PURCHASE_6102, reasonOf, taken, textOf, undoFixture, undoing, VENDOR_5102, type Kind } from './undo-rig.js';
+import { attemptOf, digestsOf, found, KINDS, lineOf, PURCHASE_6102, reasonOf, taken, textOf, undoFixture, undoing as spawning, VENDOR_5102, type Kind } from './undo-rig.js';
 
 jest.setTimeout(30000);
 const rig = writeRig();
+
+// Changed by Sanctuary Computer (quickbooks-mcp-537): the fake receipt command runs in this process. Each undo asks it six times or more, and
+// a node process for each took a loaded machine past the 30 s. It is the same file, run whole for each request as its own process would be.
+const FAKE = fileURLToPath(new URL('../../../fakes/receipt-cmd-general.mjs', import.meta.url));
+const FAKE_SOURCE = readFileSync(FAKE, 'utf8');
+/** What the fake imports, by the name it asks for. */
+const IMPORTS: Record<string, () => Promise<object>> = {
+  'node:crypto': () => import('crypto'),
+  'node:fs': () => import('fs'),
+  '../../src/write/canonical.ts': async () => ({ canonicalJson, sha256Hex }),
+};
+/** Runs the fake once for `request`, its argv as given: what it printed, and its exit code. */
+async function runFake(argv: readonly string[], request: string): Promise<{ out: string; code: number }> {
+  let out = '';
+  const own = { argv, stdin: [Buffer.from(request)], stdout: { write: (text: string) => void (out += text) }, exitCode: 0 };
+  const context = vm.createContext({ process: own, Buffer, URL, setTimeout });
+  const fake = new vm.SourceTextModule(FAKE_SOURCE, { context, identifier: FAKE, initializeImportMeta: (meta) => void (meta.url = pathToFileURL(FAKE).href) });
+  await fake.link(async (name) => {
+    const held = (await IMPORTS[name]()) as Record<string, unknown>;
+    const names = Object.keys(held);
+    return new vm.SyntheticModule(names, function () { names.forEach((each) => this.setExport(each, held[each])); }, { context });
+  });
+  await fake.evaluate();
+  return { out, code: own.exitCode };
+}
+/** The kit's spawn, its command the fake's: a child whose streams say what the run printed. */
+const inProcess = ((node: string, argv: readonly string[]) => {
+  const child = Object.assign(new EventEmitter(), { stdin: Object.assign(new EventEmitter(), { end: (request: string) => void answer(request) }), stdout: new EventEmitter(), stderr: new EventEmitter(), kill: () => true });
+  const answer = async (request: string): Promise<void> => {
+    try {
+      const { out, code } = await runFake([node, ...argv], request);
+      child.stdout.emit('data', Buffer.from(out));
+      child.emit('close', code);
+    } catch (e) {
+      child.emit('error', e);
+    }
+  };
+  return child;
+}) as unknown as WriteKit['spawn'];
+/** `undoing`, its server's receipt command run in this process unless the kit gives its own spawn. */
+const undoing: typeof spawning = (...given) => {
+  const u = spawning(...given);
+  const { start } = u.g;
+  u.g.start = (kit = {}) => start({ spawn: inProcess, ...kit });
+  return u;
+};
 const ALL: Kind[] = ['restore', 'inactivate', 'reverse'];
 const FAULT = { answer: { status: 500, body: JSON.stringify({ Fault: { Error: [{ code: '10000', Message: 'm' }], type: 'SystemFault' } }) } };
 const STUCK = "The switch file couldn't be deleted; delete it by hand.";
@@ -489,6 +541,50 @@ describe('what its settles find goes with the answer (Review Focus 3)', () => {
     expect(result.content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${OFF}` }]);
   });
 
+  // Changed by Sanctuary Computer (quickbooks-mcp-537), 528 final-2 PB2: which settle deleted a file is told, whatever a person does between two.
+  it('a settle found a file stuck and deleted none, a person removed it, a later settle found both gone: no sentence (537)', async () => {
+    const other = attemptOf({ n: 2, result: 'unknown', minutes: 20, after: lost.intent.after as Rec });
+    const { g, run, files } = own({ pending: [{ answer: { ok: true, intents: [other] } }], outcome: [OK, OK, OK] });
+    rmSync(g.generalPath);
+    let refused = 0;
+    const stuck = (async (path: string) => {
+      if (basename(path) !== 'write-enabled') return fs.unlink(path);
+      refused++;
+      throw Object.assign(new Error('no'), { code: 'EPERM' });
+    }) as typeof fs.unlink;
+    const wall = () => {
+      if (refused > 0) rmSync(g.switchPath, { force: true });
+      return STAMP_NOW;
+    };
+    await g.start({ fs: { stat: fs.stat, unlink: stuck }, wall });
+    const result = await run();
+    expect(g.outcomes()).toMatchObject([{ key: lost.intent.key, result: 'sent-diff' }, { key: other.intent.key, result: 'sent-diff' }, { result: 'sent' }]);
+    expect(refused).toBeGreaterThan(0);
+    expect(files()).toEqual([false, false]);
+    expect(result.content).toHaveLength(1);
+  });
+
+  it('both files gone at the first settle, one made again by a person, a later settle deleted it: the deleted sentence (537)', async () => {
+    const other = attemptOf({ n: 2, result: 'unknown', minutes: 20, after: lost.intent.after as Rec });
+    const { g, run, files } = own({ pending: [{ answer: { ok: true, intents: [other] } }], outcome: [OK, OK, OK] });
+    rmSync(g.switchPath);
+    rmSync(g.generalPath);
+    let made = 0;
+    const wall = () => {
+      // Once the first settle's outcome is recorded, its switch-off is past.
+      if (made === 0 && g.outcomes().length === 1) {
+        made++;
+        writeFileSync(g.generalPath, '');
+      }
+      return STAMP_NOW;
+    };
+    await g.start({ wall });
+    const result = await run();
+    expect(g.outcomes()).toMatchObject([{ key: lost.intent.key, result: 'sent-diff' }, { key: other.intent.key, result: 'sent-diff' }, { result: 'sent' }]);
+    expect([made, files()]).toEqual([1, [false, false]]);
+    expect(result.content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${OFF}` }]);
+  });
+
   // Changed by Sanctuary Computer (quickbooks-mcp-528), final FB4: the undo's own send is not watched; its deletion is `writes_off`, with no sentence.
   it('no settle touched a switch, and the undo’s own send sent-diff turned both off: writes_off, no sentence (528)', async () => {
     const u = undoing(rig, 'restore');
@@ -531,4 +627,13 @@ it('a restore that names a vendor QuickBooks refuses now: its Fault is write:fai
   expect(text).toContain(`receipt: ${key}`);
   expect(g.outcomes()).toMatchObject([{ key, result: 'failed', error: { code: '610' } }]);
   expect(bodies()).toMatchObject([{ EntityRef: { value: '5199' } }]);
+});
+
+// Changed by Sanctuary Computer (quickbooks-mcp-537), 530 final-1b FB1: what `write:line-parts` says of an undo (contract 1.4 General reasons).
+it('a Line update whose journal line names an Employee on a journal line since: its undo is write:changed-since, judged before any rule', () => {
+  const line = (Amount: number, over: Rec = {}): Rec => ({ DetailType: 'JournalEntryLineDetail', Amount, JournalEntryLineDetail: { PostingType: 'Debit', AccountRef: { value: '77' }, ...over } });
+  const attempt = attemptOf({ entity: 'JournalEntry', id: '6501', before: { Line: [line(42)] }, after: { Line: [line(50)] } }) as any;
+  const plan = (stored: Rec) => planRestore({ attempt, stored: { Id: '6501', SyncToken: '6', Line: [{ ...stored, Id: '0' }] } }, journalEntry.compare!);
+  expect(plan(line(50))).toMatchObject({ ok: true });
+  expect(plan(line(50, { Entity: { Type: 'Employee', EntityRef: { value: '9' } } }))).toEqual({ ok: false, reason: 'write:changed-since' });
 });

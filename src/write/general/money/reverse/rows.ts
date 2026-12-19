@@ -1,6 +1,7 @@
 // Sanctuary Computer (quickbooks-mcp-436): the reversal table, contract 1.4 §27 Reversals (docs/contracts/quickbooks.md in Stacksbot): for
 // each original that has a row, whether it is inside the row's "Only when", and the one reversing record it makes. Reads accounts, never
 // sends: the path checks and sends what it answers.
+// Changed by Sanctuary Computer (quickbooks-mcp-537): read strictly. What a row can't read or carry is outside it, never dropped or guessed.
 import type { Refusal } from "../../../pre-send.js";
 import { isId, isRecord } from "../../../rules.js";
 import type { ById, Prefs, Rec } from "../../family.js";
@@ -22,7 +23,7 @@ export const NARROWED = refuse("write:no-reversal", "narrowed");
 export const CUSTOMER_LINE = refuse("write:no-reversal", "customer-line");
 /** Paid, applied or linked since (contract 1.4 By-hand steps `linked`). */
 export const LINKED = refuse("write:no-reversal", "linked");
-/** What QuickBooks wouldn't store: a line with no amount or no account, a posting side of neither kind (Intuit's required fields). */
+/** What QuickBooks wouldn't store: a line with no account, a posting side of neither kind (Intuit's required fields). */
 export const MALFORMED = refuse("fork-error");
 
 /** The two payee types the general tools send (contract 1.4 §22). */
@@ -43,30 +44,55 @@ const rateOf = ({ ExchangeRate: rate }: Rec): number | undefined => (typeof rate
 /** `fields` without the names whose value is undefined: a part the original doesn't hold isn't sent. */
 const defined = (fields: Rec): Rec => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 
-/** An amount as a number, or undefined when it is no finite number (a numeric text, as a stored `CashBack.Amount` may be, counts). */
-function numberOf(amount: unknown): number | undefined {
-  const number = typeof amount === "string" && amount.trim() !== "" ? Number(amount) : amount;
-  return typeof number === "number" && Number.isFinite(number) ? number : undefined;
-}
-/** An amount in cents, or undefined when it is no finite number. */
+/** An amount in cents, or undefined when it is no finite number: a text is none, whatever it spells. */
 function centsOf(amount: unknown): number | undefined {
-  const number = numberOf(amount);
-  const cents = number === undefined ? undefined : Math.round(number * 100);
-  return cents !== undefined && Number.isSafeInteger(cents) ? cents : undefined;
+  const cents = typeof amount === "number" ? Math.round(amount * 100) : undefined;
+  return Number.isSafeInteger(cents) ? cents : undefined;
+}
+/** A `CashBack.Amount` as a number: the one amount QuickBooks holds as text (contract 1.4's entities), read when it is plain decimal digits. */
+const cashBackAmount = (amount: unknown): unknown => (typeof amount === "string" && /^[0-9]+(\.[0-9]+)?$/.test(amount) ? Number(amount) : amount);
+/** An amount no row gives a meaning below zero, a Transfer's or a `CashBack`'s, in cents; undefined when it is none. */
+function unsignedCents(amount: unknown): number | undefined {
+  const cents = centsOf(amount);
+  return cents !== undefined && cents >= 0 ? cents : undefined;
 }
 /**
  * Whether an amount holds a fraction of a cent, which a journal line in cents can't reverse exactly (spec D5). Exact at any size: a whole-cent
  * amount is the double nearest its cents over 100, and dividing the rounded cents by 100 gives that same double.
  */
 function subCent(amount: unknown): boolean {
-  const number = numberOf(amount);
-  return number !== undefined && Math.round(number * 100) / 100 !== number;
+  return typeof amount === "number" && Math.round(amount * 100) / 100 !== amount;
 }
 /** Whether any amount of the original holds a fraction of a cent: its lines', its `CashBack`'s, a Transfer's. */
 export function hasSubCent(stored: Rec): boolean {
-  const back = isRecord(stored.CashBack) ? stored.CashBack.Amount : undefined;
+  const back = isRecord(stored.CashBack) ? cashBackAmount(stored.CashBack.Amount) : undefined;
   return [stored.Amount, back, ...listOf(stored.Line).map((line) => line.Amount)].some(subCent);
 }
+
+/** Whether a part is there: a `null` is JSON's own "none", as a part left out is. */
+const isHeld = (part: unknown): boolean => part !== undefined && part !== null;
+/** The references a record, a line or its detail may hold, which a row carries by id. */
+const CARRIED_REFS: readonly string[] = Object.freeze(["ClassRef", "DepartmentRef", "CustomerRef"]);
+const holdsUnreadRef = (part: Rec): boolean => CARRIED_REFS.some((name) => isHeld(part[name]) && refOf(part[name]) === undefined);
+/** A project or a custom field, which no row carries; an empty list of fields holds none. */
+const holdsUncarried = ({ ProjectRef: project, CustomExtensions: custom }: Rec): boolean => isHeld(project) || (isHeld(custom) && !(Array.isArray(custom) && custom.length === 0));
+const isUnreadMark = (mark: unknown): boolean => isHeld(mark) && typeof mark !== "boolean";
+/** Whether a line posts nothing: only the Journal Entry row reads a line's `DetailType`, so in any other record every line posts. */
+const isNote = (entity: string, line: Rec): boolean => entity === "JournalEntry" && line.DetailType === "DescriptionOnly";
+/** A line and what its kind holds. */
+const partsOf = (line: Rec): Rec[] => [line, ...listOf(line.JournalEntryLineDetail), ...listOf(line.AccountBasedExpenseLineDetail), ...listOf(line.DepositLineDetail)];
+/** Whether the original holds a part no row can read or carry, so a reversal would drop it or guess at it (quickbooks-mcp-537). */
+export function holdsUnread(entity: string, stored: Rec): boolean {
+  const { Credit: credit, Adjustment: adjusting, ExchangeRate: rate, CurrencyRef: currency } = stored;
+  if (isUnreadMark(credit) || isUnreadMark(adjusting)) return true;
+  if (isHeld(rate) && rateOf(stored) === undefined) return true;
+  if (isHeld(currency) && currencyOf(currency) === undefined) return true;
+  const posting = listOf(stored.Line).filter((line) => !isNote(entity, line));
+  return holdsUnreadRef(stored) || posting.flatMap(partsOf).some((part) => holdsUnreadRef(part) || holdsUncarried(part));
+}
+/** Whether a row that sends the currency as stored has none to send: the build step would make the reversal in the home currency. */
+const lacksCurrency = (stored: Rec, { multiCurrency }: Prefs): boolean => multiCurrency && currencyOf(stored.CurrencyRef) === undefined;
+
 /** Whether the stored total is the one the reversal cancels: a total that isn't held, or differs, posts something the row doesn't read. */
 const totalIs = (stored: Rec, cents: number): boolean => centsOf(stored.TotalAmt) === cents;
 const dollars = (cents: number): number => cents / 100;
@@ -129,21 +155,22 @@ function isTaxed(stored: Rec): boolean {
 const isBillable = (line: Rec): boolean => isRecord(line.AccountBasedExpenseLineDetail) && line.AccountBasedExpenseLineDetail.BillableStatus !== undefined && line.AccountBasedExpenseLineDetail.BillableStatus !== "NotBillable";
 
 /** Journal Entry: every line's side flipped, its account, `Entity` (the stored `Type`), class and department kept (spec D2); the currency, rate and `Adjustment` as stored. */
-export async function journalEntry({ stored }: RowInput): Promise<Answer> {
-  if (isTaxed(stored)) return NARROWED;
+export async function journalEntry({ stored, prefs }: RowInput): Promise<Answer> {
+  if (isTaxed(stored) || lacksCurrency(stored, prefs)) return NARROWED;
   const lines: Rec[] = [];
   for (const line of listOf(stored.Line)) {
     // A description-only line posts nothing (430 findings.md:44): nothing to reverse. Any other line but a journal line is outside the row.
-    if (line.DetailType === "DescriptionOnly") continue;
+    if (isNote("JournalEntry", line)) continue;
     if (line.DetailType !== "JournalEntryLineDetail") return NARROWED;
     const detail = line.JournalEntryLineDetail;
-    const cents = centsOf(line.Amount);
-    if (!isRecord(detail) || cents === undefined) return MALFORMED;
+    if (!isRecord(detail)) return MALFORMED;
     // As D11 for a card line: a journal line can't send a billable status, so a billable one would stay billable (spec D12).
     if (detail.BillableStatus !== undefined && detail.BillableStatus !== "NotBillable") return NARROWED;
     const side = flipped(detail.PostingType);
     const account = refOf(detail.AccountRef);
     if (side === undefined || account === undefined) return MALFORMED;
+    const cents = centsOf(line.Amount);
+    if (cents === undefined) return NARROWED;
     let entity: Rec | undefined;
     if (detail.Entity !== undefined) {
       // DK5: a payee of another type, such as an employee a person set since, can't be named again.
@@ -169,14 +196,15 @@ function accountLines(stored: Rec): Rec[] | undefined {
 }
 
 /** The two card rows: the same Purchase with `Credit` the other way, its account, lines, payee, department, currency and rate. */
-function card(stored: Rec, credit: boolean): Answer {
+function card({ stored, prefs }: RowInput, credit: boolean): Answer {
+  if (lacksCurrency(stored, prefs)) return NARROWED;
   const lines = accountLines(stored);
   const account = refOf(stored.AccountRef);
   const payee = payeeOf(stored.EntityRef);
   if (lines === undefined || payee === undefined || account === undefined) return NARROWED;
   if (listOf(stored.Line).some(isBillable)) return NARROWED;
   const amounts = lines.map((line) => centsOf(line.Amount));
-  if (amounts.some((cents) => cents === undefined)) return MALFORMED;
+  if (amounts.some((cents) => cents === undefined)) return NARROWED;
   if (!totalIs(stored, amounts.reduce((sum: number, cents) => sum + (cents as number), 0))) return NARROWED;
   const fields = defined({
     PaymentType: "CreditCard",
@@ -208,7 +236,7 @@ async function cashOrCheck({ stored, prefs, readById }: RowInput): Promise<Answe
   let total = 0;
   for (const line of lines) {
     const cents = centsOf(line.Amount);
-    if (cents === undefined) return MALFORMED;
+    if (cents === undefined) return NARROWED;
     total += cents;
     const { AccountRef: account, ClassRef: kind } = line.AccountBasedExpenseLineDetail as Rec;
     journal.push(journalLine("Credit", cents, { AccountRef: account as Rec, ClassRef: kind as Rec | undefined, DepartmentRef: department }));
@@ -222,8 +250,8 @@ async function cashOrCheck({ stored, prefs, readById }: RowInput): Promise<Answe
 /** Purchase: by its payment type and `Credit`. */
 export async function purchase(input: RowInput): Promise<Answer> {
   const { PaymentType: type, Credit: credit } = input.stored;
-  if (credit === true) return type === "CreditCard" ? card(input.stored, false) : NARROWED;
-  if (type === "CreditCard") return card(input.stored, true);
+  if (credit === true) return type === "CreditCard" ? card(input, false) : NARROWED;
+  if (type === "CreditCard") return card(input, true);
   return type === "Cash" || type === "Check" ? cashOrCheck(input) : NARROWED;
 }
 
@@ -231,7 +259,8 @@ export async function purchase(input: RowInput): Promise<Answer> {
 export async function transfer({ stored, prefs, readById }: RowInput): Promise<Answer> {
   const from = refOf(stored.FromAccountRef);
   const to = refOf(stored.ToAccountRef);
-  if (from === undefined || to === undefined || centsOf(stored.Amount) === undefined) return MALFORMED;
+  if (from === undefined || to === undefined) return MALFORMED;
+  if (unsignedCents(stored.Amount) === undefined) return NARROWED;
   if (prefs.multiCurrency) {
     const read = await accounts([from, to], readById);
     if (!read.ok) return read;
@@ -253,7 +282,8 @@ export async function deposit({ stored, prefs, readById }: RowInput): Promise<An
     const detail = line.DepositLineDetail;
     const cents = centsOf(line.Amount);
     const account = isRecord(detail) ? refOf(detail.AccountRef) : undefined;
-    if (!isRecord(detail) || account === undefined || cents === undefined) return MALFORMED;
+    if (!isRecord(detail) || account === undefined) return MALFORMED;
+    if (cents === undefined) return NARROWED;
     let entity: Rec | undefined;
     if (detail.Entity !== undefined) {
       // DK5: its type as the stored line holds it; another type can't be named again.
@@ -271,9 +301,10 @@ export async function deposit({ stored, prefs, readById }: RowInput): Promise<An
   if (read.records.some(isExpense)) return NARROWED;
   if (stored.CashBack !== undefined) {
     const back = stored.CashBack;
-    const cents = isRecord(back) ? centsOf(back.Amount) : undefined;
     const account = isRecord(back) ? refOf(back.AccountRef) : undefined;
-    if (cents === undefined || account === undefined) return MALFORMED;
+    if (!isRecord(back) || account === undefined) return MALFORMED;
+    const cents = unsignedCents(cashBackAmount(back.Amount));
+    if (cents === undefined) return NARROWED;
     total -= cents;
     journal.push(journalLine("Credit", cents, { AccountRef: account, DepartmentRef: department }));
   }

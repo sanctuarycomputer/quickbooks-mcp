@@ -268,18 +268,33 @@ describe('settlePending', () => {
   // Changed by Sanctuary Computer (quickbooks-mcp-528), final FA2: the switch-off has finished, not only begun, before the outcome is asked.
   it('both switch files are gone before the outcome is asked, though deleting them is slow (528)', async () => {
     const { fs } = createKit();
-    const at: number[] = [];
-    const asked: { outcomes?: () => unknown[] } = {};
+    // Changed by Sanctuary Computer (quickbooks-mcp-537), 528 final-2 PA1 and PB1: the files are read as the outcome is asked, in this process,
+    // and the command is held until both deletions are done, so how fast its own process runs decides nothing.
+    let deleted = 0;
+    let bothGone = (): void => undefined;
+    const gone = new Promise<void>((done) => (bothGone = done));
     const unlink = (async (path: string) => {
       await new Promise((done) => setTimeout(done, 300));
       await fs.unlink(path);
-      at.push(asked.outcomes!().length);
+      if (++deleted === 2) bothGone();
     }) as typeof fs.unlink;
-    const s = await settling([attempt()], { outcome: [OK] }, { fs: { stat: fs.stat, unlink } });
-    asked.outcomes = s.outcomes;
+    const asked: boolean[][] = [];
+    const real = createKit().spawn;
+    const spawn = ((...args: Parameters<typeof real>) => {
+      const child = real(...args);
+      const { stdin } = child as any;
+      const end = stdin.end.bind(stdin);
+      stdin.end = (request: string) => {
+        if (JSON.parse(request).cmd !== 'outcome') return end(request);
+        asked.push(s.files());
+        void gone.then(() => end(request));
+      };
+      return child;
+    }) as typeof real;
+    const s = await settling([attempt()], { outcome: [OK] }, { spawn, fs: { stat: fs.stat, unlink } });
     s.w.books['purchase/6101'] = { Purchase: { Id: '6101', SyncToken: '6' } } as any;
     expect(await s.run()).toEqual({ ...SETTLED, off: true });
-    expect(at).toEqual([0, 0]);
+    expect(asked).toEqual([[false, false]]);
     expect(s.outcomes()).toMatchObject([{ cmd: 'outcome', result: 'sent-diff' }]);
   });
 
