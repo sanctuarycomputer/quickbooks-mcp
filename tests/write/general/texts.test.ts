@@ -186,6 +186,10 @@ describe('the undo entry\'s texts (444 A2.12)', () => {
     ['D11, a card line whose BillableStatus is held', 'a line marked billable or billed'],
     ['D12, a journal line whose BillableStatus is held', 'a line marked billable or billed'],
     ['a Purchase with no account, no lines or a payment type with no row', 'a purchase with no account, no lines or a payment type with no row'],
+    // quickbooks-mcp-586.
+    ['a project or custom fields on the record', 'a project or custom field on the record or a line'],
+    ['a reference with an id where its row cannot carry it', "a class, location or customer with an id where its reversal can't carry it"],
+    ['a record in another currency with no rate', 'a record in another currency with no exchange rate'],
   ])('narrowed names %s', (_kase, words) => {
     const text = (generalError('write:no-reversal', 'narrowed', {}) as Result).content[0].text;
     const reasons = /"Only when" \(([^)]*)\)\. In QuickBooks/.exec(text)?.[1] ?? '';
@@ -194,6 +198,7 @@ describe('the undo entry\'s texts (444 A2.12)', () => {
 
   // Changed by Sanctuary Computer (quickbooks-mcp-537), 530 final-1 FA1: the whole text, every reason in its place and the steps, said here
   // apart from texts.ts, its fixture and the manifest, so an edit that moves those three together is seen.
+  // Changed by Sanctuary Computer (quickbooks-mcp-586): the three reasons it adds, in their places.
   it('narrowed is these reasons, in this order, then the by-hand steps (537)', () => {
     const REASONS = [
       "an item-based line or another kind of line its row doesn't read",
@@ -211,8 +216,10 @@ describe('the undo entry\'s texts (444 A2.12)', () => {
       "an exchange rate that isn't a number",
       'a currency with no code or none in a multi-currency company',
       "a credit or adjusting mark that isn't true or false",
-      'a project or custom field on a line',
+      'a project or custom field on the record or a line',
       'a record with too many lines to reverse in one write',
+      "a class, location or customer with an id where its reversal can't carry it",
+      'a record in another currency with no exchange rate',
       'or a purchase with no account, no lines or a payment type with no row',
     ];
     const text = (generalError('write:no-reversal', 'narrowed', {}) as Result).content[0].text;
