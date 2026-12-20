@@ -6,7 +6,7 @@ import type { Rec } from "../../family.js";
 import type { UndoGiven } from "../../path.js";
 import { listOf, own } from "../../rules/record.js";
 import type { CreateUndo } from "../../undo/index.js";
-import { deposit, hasSubCent, journalEntry, LINKED, MALFORMED, NARROWED, purchase, transfer, type Reversal, type RowInput } from "./rows.js";
+import { deposit, hasSubCent, holdsUnread, journalEntry, LINKED, MALFORMED, NARROWED, purchase, transfer, type Reversal, type RowInput } from "./rows.js";
 
 /** The types with no safe reversal, each with its own by-hand steps (contract 1.4 By-hand steps). */
 const NONE: Readonly<Record<string, string>> = Object.freeze({ Bill: "bill", VendorCredit: "vendorcredit", BillPayment: "billpayment" });
@@ -16,6 +16,9 @@ const ROWS: Readonly<Record<string, (input: RowInput) => Promise<Reversal | Refu
   Transfer: transfer,
   Deposit: deposit,
 });
+
+/** Whether a reversal has more lines than one record may hold (contract 1.4 §24 `size`): the limit `rules/line-parts.ts` holds, unexported. */
+const isTooLong = ({ Line: lines }: Rec): boolean => listOf(lines).length > 100;
 
 /** Paid, applied or linked since: a `LinkedTxn` on the record or a line, or a `Balance` other than its total. */
 function isLinked(stored: Rec): boolean {
@@ -31,9 +34,11 @@ export const reverseCreate: CreateUndo = async ({ attempt: { intent }, stored, p
   const row = own(ROWS, intent.entity);
   if (row === undefined || typeof stored.TxnDate !== "string" || typeof stored.Id !== "string") return MALFORMED;
   if (isLinked(stored)) return LINKED;
-  if (hasSubCent(stored)) return NARROWED;
+  if (hasSubCent(stored) || holdsUnread(intent.entity, stored)) return NARROWED;
   const reversal = await row({ stored, prefs, readById });
   if (!reversal.ok) return reversal;
+  // `write:size` would speak of the reversal, which the person never sees, and give no by-hand steps (quickbooks-mcp-537).
+  if (isTooLong(reversal.fields)) return NARROWED;
   const note = `Reverses ${intent.entity} ${stored.Id} (Stacksbot, ${intent.key})`;
   return { ok: true, entity: reversal.entity, fields: { ...reversal.fields, TxnDate: stored.TxnDate, PrivateNote: note } };
 };
