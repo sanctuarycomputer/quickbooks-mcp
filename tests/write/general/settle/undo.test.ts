@@ -2,16 +2,16 @@
 // each kind's one POST and its intent, the build step and the rules it still passes, a clear, and a reversal's second read of its original.
 import { describe, expect, it, jest } from '@jest/globals';
 import { EventEmitter } from 'events';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, rmSync, writeFileSync } from 'fs';
 import { basename } from 'path';
-import { fileURLToPath, pathToFileURL } from 'url';
-import vm from 'vm';
+import type { Writable } from 'stream';
+import { fileURLToPath } from 'url';
+import { Worker } from 'worker_threads';
 import { CLEAR } from '../../../../src/write/general/compare/record.js';
 import type { BuildInput, GeneralEntityDef } from '../../../../src/write/general/family.js';
 import { ENTITIES as MONEY } from '../../../../src/write/general/money/index.js';
 import type { UndoPlan } from '../../../../src/write/general/path.js';
 import type { Rec } from '../../../../src/write/general/rules/index.js';
-import { canonicalJson, sha256Hex } from '../../../../src/write/canonical.js';
 import { journalEntry } from '../../../../src/write/general/money/tools/entities.js';
 import { planRestore } from '../../../../src/write/general/undo/restore.js';
 import { createKit, type WriteKit } from '../../../../src/write/kit.js';
@@ -22,53 +22,33 @@ import { attemptOf, digestsOf, found, KINDS, lineOf, PURCHASE_6102, reasonOf, ta
 jest.setTimeout(30000);
 const rig = writeRig();
 
-// Changed by Sanctuary Computer (quickbooks-mcp-537): the fake receipt command runs in this process. Each undo asks it six times or more, and
-// a node process for each took a loaded machine past the 30 s. It is the same file, run whole for each request as its own process would be.
-// Where it differs from a process (task-4 review T4-2), no case here depends on it: a fake that throws emits `error`, not `close 1`; an empty
-// answer is one empty `data` chunk; and `close` follows `stdin.end` with no turn of the event loop between them.
+// Changed by Sanctuary Computer (quickbooks-mcp-537): the fake receipt command runs in a worker thread, not a node process. Each undo asks it
+// six times or more, and a node process for each took a loaded machine past the 30 s. A worker runs the same file, whole, for each request, with
+// its own argv, environment, stdin, stdout and exit code, and frees its memory when it exits. (A vm context and module for each request was
+// faster, but about 190 KB of each stayed in memory for the rest of the run, measured over 400 runs, and fork CI's Windows job, which runs
+// every file in one process, ran out of heap: PR #26's first run.)
 const FAKE = fileURLToPath(new URL('../../../fakes/receipt-cmd-general.mjs', import.meta.url));
-const FAKE_SOURCE = readFileSync(FAKE, 'utf8');
-/** What the fake imports, by the name it asks for. */
-const IMPORTS: Record<string, () => Promise<object>> = {
-  'node:crypto': () => import('crypto'),
-  'node:fs': () => import('fs'),
-  '../../src/write/canonical.ts': async () => ({ canonicalJson, sha256Hex }),
-};
-/** Runs the fake once for `request`, its argv as given: what it printed, and its exit code. */
-async function runFake(argv: readonly string[], request: string): Promise<{ out: string; code: number }> {
-  let out = '';
-  const own = { argv, stdin: [Buffer.from(request)], stdout: { write: (text: string) => void (out += text) }, exitCode: 0 };
-  const context = vm.createContext({ process: own, Buffer, URL, setTimeout });
-  const fake = new vm.SourceTextModule(FAKE_SOURCE, { context, identifier: FAKE, initializeImportMeta: (meta) => void (meta.url = pathToFileURL(FAKE).href) });
-  await fake.link(async (name) => {
-    const held = (await IMPORTS[name]()) as Record<string, unknown>;
-    const names = Object.keys(held);
-    return new vm.SyntheticModule(names, function () { names.forEach((each) => this.setExport(each, held[each])); }, { context });
-  });
-  await fake.evaluate();
-  return { out, code: own.exitCode };
-}
-/** The kit's spawn, its command the fake's: a child whose streams say what the run printed. */
-const inProcess = ((node: string, argv: readonly string[]) => {
+/** The kit's spawn, its command the fake's, run in a worker: a child that says what the run printed, then closes with its exit code. */
+const inWorker = ((node: string, argv: readonly string[], options: { env?: Record<string, string> } = {}) => {
   // Only the fake, run by this node: a command line the kit built wrong fails here as it would for real (task-4 review T4-1).
-  if (node !== process.execPath || argv[0] !== FAKE) throw new Error(`in-process receipt command asked to run ${node} ${argv.join(' ')}`);
-  const child = Object.assign(new EventEmitter(), { stdin: Object.assign(new EventEmitter(), { end: (request: string) => void answer(request) }), stdout: new EventEmitter(), stderr: new EventEmitter(), kill: () => true });
-  const answer = async (request: string): Promise<void> => {
-    try {
-      const { out, code } = await runFake([node, ...argv], request);
-      child.stdout.emit('data', Buffer.from(out));
-      child.emit('close', code);
-    } catch (e) {
-      child.emit('error', e);
-    }
-  };
+  if (node !== process.execPath || argv[0] !== FAKE) throw new Error(`the receipt worker was asked to run ${node} ${argv.join(' ')}`);
+  const worker = new Worker(FAKE, { argv: argv.slice(1), env: options.env ?? {}, stdin: true, stdout: true, stderr: true });
+  const child = Object.assign(new EventEmitter(), { stdin: worker.stdin as Writable, stdout: worker.stdout, stderr: worker.stderr, kill: () => void worker.terminate() });
+  // As a process's `close`: after it has exited and its stdout has ended. A throw in the fake is its exit code 1, as a process's would be.
+  let code: number | undefined;
+  let ended = false;
+  const close = (): void => void (code !== undefined && ended && child.emit('close', code));
+  worker.on('error', () => undefined);
+  worker.on('exit', (exit) => { code = exit; close(); });
+  worker.stdout.on('end', () => { ended = true; close(); });
+  worker.stdout.resume();
   return child;
 }) as unknown as WriteKit['spawn'];
-/** `undoing`, its server's receipt command run in this process unless the kit gives its own spawn. */
+/** `undoing`, its server's receipt command run in a worker unless the kit gives its own spawn. */
 const undoing: typeof spawning = (...given) => {
   const u = spawning(...given);
   const { start } = u.g;
-  u.g.start = (kit = {}) => start({ spawn: inProcess, ...kit });
+  u.g.start = (kit = {}) => start({ spawn: inWorker, ...kit });
   return u;
 };
 const ALL: Kind[] = ['restore', 'inactivate', 'reverse'];
