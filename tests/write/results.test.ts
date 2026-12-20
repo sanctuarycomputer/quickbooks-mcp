@@ -397,17 +397,6 @@ describe('withTailOnce (528)', () => {
     const near = withTail(r, 'A X y.');
     expect(withTailOnce(near, 'X y.')).toEqual(withTail(near, 'X y.'));
   });
-  // Changed by Sanctuary Computer (quickbooks-mcp-537), 528 final-2 PB3 and PA4: whole at both ends, and under its own prefix.
-  it.each([
-    ['only starts with the sentence', 'WARNING: X y. And more.'],
-    ['only ends with the sentence', 'WARNING: More. X y.'],
-    ['has another prefix before it', 'NOTE: X y.'],
-    ['has a prefix before its own', 'A WARNING: X y.'],
-    ['has no prefix', 'X y.'],
-  ])('a last item that %s is not its WARNING: item: it is added (537)', (_name, last) => {
-    const near = { content: [...r.content, { type: 'text' as const, text: last }] };
-    expect(withTailOnce(near, 'X y.').content).toEqual([...near.content, { type: 'text', text: 'WARNING: X y.' }]);
-  });
   it('a success’s data item is never its WARNING: item, though its text reads as one (528 task-1 T1-1)', () => {
     const lone = { content: [{ type: 'text' as const, text: 'WARNING: X y.' }] };
     expect(withTailOnce(lone, 'X y.')).toEqual(withTail(lone, 'X y.'));

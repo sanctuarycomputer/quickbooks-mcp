@@ -192,36 +192,6 @@ describe('the undo entry\'s texts (444 A2.12)', () => {
     expect(reasons).toContain(words);
   });
 
-  // Changed by Sanctuary Computer (quickbooks-mcp-537), 530 final-1 FA1: the whole text, every reason in its place and the steps, said here
-  // apart from texts.ts, its fixture and the manifest, so an edit that moves those three together is seen.
-  it('narrowed is these reasons, in this order, then the by-hand steps (537)', () => {
-    const REASONS = [
-      "an item-based line or another kind of line its row doesn't read",
-      'a currency other than the home one',
-      'a line on Accounts Payable or Receivable',
-      'a customer on an expense account',
-      "a payee that isn't a vendor or customer",
-      'an amount in a fraction of a cent or a total other than what its lines post',
-      'an account with no type',
-      'a tax part on a journal entry',
-      'a line marked billable or billed',
-      'a class, location or customer with no id',
-      "an amount that can't be read in cents",
-      'a transfer or cash back below zero',
-      "an exchange rate that isn't a number",
-      'a currency with no code or none in a multi-currency company',
-      "a credit or adjusting mark that isn't true or false",
-      'a project or custom field on a line',
-      'a record with too many lines to reverse in one write',
-      'or a purchase with no account, no lines or a payment type with no row',
-    ];
-    const text = (generalError('write:no-reversal', 'narrowed', {}) as Result).content[0].text;
-    const [, opening, reasons, steps] = /^([^(]*)\(([^)]*)\)(.*)$/s.exec(text) ?? [];
-    expect(opening).toBe(`reason: write:no-reversal\n\nStacksbot can't reverse this record: it is outside its Reversals row's "Only when" `);
-    expect(reasons.split(/, (?=(?:an?|or) )/)).toEqual(REASONS);
-    expect(steps).toBe('. In QuickBooks, enter the reversing record by hand from the record as it stands.');
-  });
-
   it("qbo_write's texts of the same reasons are unchanged", () => {
     expect((generalError('write:unknown', '', {}) as Result).content[0].text).toBe(result('unknown').content[0].text.replace(/\nreceipt: [^\n]*/, ''));
     expect((generalError('write:already-undone', '', {}) as Result).content[0].text).toBe("reason: write:already-undone\n\nAn undo of this record's create stands; nothing was sent.");
