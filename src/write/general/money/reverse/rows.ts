@@ -2,6 +2,8 @@
 // each original that has a row, whether it is inside the row's "Only when", and the one reversing record it makes. Reads accounts, never
 // sends: the path checks and sends what it answers.
 // Changed by Sanctuary Computer (quickbooks-mcp-537): read strictly. What a row can't read or carry is outside it, never dropped or guessed.
+// Changed by Sanctuary Computer (quickbooks-mcp-586): and a reference, project or custom field it can't carry from where it is held, and a
+// rate it would leave QuickBooks to pick.
 import type { Refusal } from "../../../pre-send.js";
 import { isId, isRecord } from "../../../rules.js";
 import type { ById, Prefs, Rec } from "../../family.js";
@@ -81,17 +83,50 @@ const isUnreadMark = (mark: unknown): boolean => isHeld(mark) && typeof mark !==
 const isNote = (entity: string, line: Rec): boolean => entity === "JournalEntry" && line.DetailType === "DescriptionOnly";
 /** A line and what its kind holds. */
 const partsOf = (line: Rec): Rec[] => [line, ...listOf(line.JournalEntryLineDetail), ...listOf(line.AccountBasedExpenseLineDetail), ...listOf(line.DepositLineDetail)];
-/** Whether the original holds a part no row can read or carry, so a reversal would drop it or guess at it (quickbooks-mcp-537). */
+/**
+ * Where each row carries a reference from, by id: the record's own, and the line detail it reads. A reference held anywhere else would be
+ * dropped (quickbooks-mcp-586): on a line itself, in any other part of a line (a detail of another kind), or in a part of the record (its
+ * `CashBack`). A cash or check line's `CustomerRef` is read by its row, which answers `customer-line`. Called only for the four entities
+ * with a row (`index.ts` answers any other first), so the last is the Deposit's.
+ */
+function carriedBy(entity: string): { record: readonly string[]; detail: string; refs: readonly string[] } {
+  if (entity === "JournalEntry") return { record: [], detail: "JournalEntryLineDetail", refs: ["ClassRef", "DepartmentRef"] };
+  if (entity === "Purchase") return { record: ["DepartmentRef"], detail: "AccountBasedExpenseLineDetail", refs: ["ClassRef", "CustomerRef"] };
+  if (entity === "Transfer") return { record: [], detail: "", refs: [] };
+  return { record: ["DepartmentRef"], detail: "DepositLineDetail", refs: ["ClassRef"] };
+}
+/** Whether a part holds a reference its row doesn't carry from there, whatever it holds. */
+const holdsDroppedRef = (part: Rec, carried: readonly string[]): boolean => CARRIED_REFS.some((name) => isHeld(part[name]) && !carried.includes(name));
+/** Each object a part holds one level down, by its key: its own objects, and the objects in its own lists. */
+const innerOf = (part: Rec): [string, Rec][] => Object.entries(part).flatMap(([key, value]) => listOf(value).map((inner): [string, Rec] => [key, inner]));
+/**
+ * Whether a part, or one of its objects but `skip` (a record's lines, judged one by one), holds a reference its row doesn't carry from there;
+ * or one of its objects holds a project or custom fields, which no row carries from anywhere (spec-2 S6).
+ */
+function dropsRef(part: Rec, own: readonly string[], inner: (key: string) => readonly string[], skip = ""): boolean {
+  return holdsDroppedRef(part, own) || innerOf(part).some(([key, held]) => key !== skip && (holdsDroppedRef(held, inner(key)) || holdsUncarried(held)));
+}
+/** Whether the original holds a part no row can read or carry, so a reversal would drop it or guess at it (quickbooks-mcp-537, -586). */
 export function holdsUnread(entity: string, stored: Rec): boolean {
   const { Credit: credit, Adjustment: adjusting, ExchangeRate: rate, CurrencyRef: currency } = stored;
   if (isUnreadMark(credit) || isUnreadMark(adjusting)) return true;
   if (isHeld(rate) && rateOf(stored) === undefined) return true;
   if (isHeld(currency) && currencyOf(currency) === undefined) return true;
+  // A project or custom fields on the record, as on a line: no row carries them (quickbooks-mcp-586).
+  if (holdsUncarried(stored)) return true;
   const posting = listOf(stored.Line).filter((line) => !isNote(entity, line));
-  return holdsUnreadRef(stored) || posting.flatMap(partsOf).some((part) => holdsUnreadRef(part) || holdsUncarried(part));
+  if (holdsUnreadRef(stored) || posting.flatMap(partsOf).some((part) => holdsUnreadRef(part) || holdsUncarried(part))) return true;
+  const { record, detail, refs } = carriedBy(entity);
+  if (dropsRef(stored, record, () => [], "Line")) return true;
+  return posting.some((line) => dropsRef(line, [], (key) => (key === detail ? refs : [])));
 }
 /** Whether a row that sends the currency as stored has none to send: the build step would make the reversal in the home currency. */
 const lacksCurrency = (stored: Rec, { multiCurrency }: Prefs): boolean => multiCurrency && currencyOf(stored.CurrencyRef) === undefined;
+/**
+ * Whether a row that sends the currency and rate as stored would leave QuickBooks to pick the rate: a record in another currency than the
+ * home one (or a home not known) holding no rate. Its reversal would post at another rate than the original's (quickbooks-mcp-586, 537 FA3).
+ */
+const lacksRate = (stored: Rec, prefs: Prefs): boolean => !isHome(stored, prefs) && rateOf(stored) === undefined;
 
 /** Whether the stored total is the one the reversal cancels: a total that isn't held, or differs, posts something the row doesn't read. */
 const totalIs = (stored: Rec, cents: number): boolean => centsOf(stored.TotalAmt) === cents;
@@ -156,7 +191,7 @@ const isBillable = (line: Rec): boolean => isRecord(line.AccountBasedExpenseLine
 
 /** Journal Entry: every line's side flipped, its account, `Entity` (the stored `Type`), class and department kept (spec D2); the currency, rate and `Adjustment` as stored. */
 export async function journalEntry({ stored, prefs }: RowInput): Promise<Answer> {
-  if (isTaxed(stored) || lacksCurrency(stored, prefs)) return NARROWED;
+  if (isTaxed(stored) || lacksCurrency(stored, prefs) || lacksRate(stored, prefs)) return NARROWED;
   const lines: Rec[] = [];
   for (const line of listOf(stored.Line)) {
     // A description-only line posts nothing (430 findings.md:44): nothing to reverse. Any other line but a journal line is outside the row.
@@ -197,7 +232,7 @@ function accountLines(stored: Rec): Rec[] | undefined {
 
 /** The two card rows: the same Purchase with `Credit` the other way, its account, lines, payee, department, currency and rate. */
 function card({ stored, prefs }: RowInput, credit: boolean): Answer {
-  if (lacksCurrency(stored, prefs)) return NARROWED;
+  if (lacksCurrency(stored, prefs) || lacksRate(stored, prefs)) return NARROWED;
   const lines = accountLines(stored);
   const account = refOf(stored.AccountRef);
   const payee = payeeOf(stored.EntityRef);
