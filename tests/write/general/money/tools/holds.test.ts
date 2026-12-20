@@ -90,5 +90,6 @@ it('an update giving no Line over a Journal Entry line whose payee is an Employe
   payeeOf('Employee')(g);
   g.stores({ Line: (g.books['journalentry/6401'] as { JournalEntry: { Line: unknown } }).JournalEntry.Line });
   expect(resultOf(await call())).toBe('sent');
-  expect(bodies()).toEqual([expect.not.objectContaining({ Line: expect.anything() })]);
+  expect(bodies()).toHaveLength(1);
+  expect(bodies()[0]).not.toHaveProperty('Line');
 });
