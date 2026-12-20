@@ -103,7 +103,7 @@ const innerOf = (part: Rec): [string, Rec][] => Object.entries(part).flatMap(([k
  * Whether a part, or one of its objects but `skip` (a record's lines, judged one by one), holds a reference its row doesn't carry from there;
  * or one of its objects holds a project or custom fields, which no row carries from anywhere (spec-2 S6).
  */
-function dropsRef(part: Rec, own: readonly string[], inner: (key: string) => readonly string[], skip = ""): boolean {
+function dropsRef(part: Rec, own: readonly string[], inner: (key: string) => readonly string[], skip?: string): boolean {
   return holdsDroppedRef(part, own) || innerOf(part).some(([key, held]) => key !== skip && (holdsDroppedRef(held, inner(key)) || holdsUncarried(held)));
 }
 /** Whether the original holds a part no row can read or carry, so a reversal would drop it or guess at it (quickbooks-mcp-537, -586). */

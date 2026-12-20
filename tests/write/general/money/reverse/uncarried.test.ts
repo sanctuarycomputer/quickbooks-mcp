@@ -89,10 +89,12 @@ describe('a reference with an id is carried, or narrowed where its row cannot ca
     ['a deposit header CustomerRef', 'deposit', { CustomerRef: ID }],
     ['a deposit CashBack ClassRef', 'deposit', { CashBack: { ...(ORIGINALS.deposit.stored.CashBack as Rec), ClassRef: ID } }],
     ['a deposit CashBack DepartmentRef', 'deposit', { CashBack: { ...(ORIGINALS.deposit.stored.CashBack as Rec), DepartmentRef: ID } }],
+    // task-2 T2-2: with an id or none.
+    ['a deposit CashBack ClassRef with no id', 'deposit', { CashBack: { ...(ORIGINALS.deposit.stored.CashBack as Rec), ClassRef: {} } }],
     ['a journal line SalesItemLineDetail ClassRef', 'journalentry', lastLine('journalentry', {}, { ClassRef: ID }, 'SalesItemLineDetail')],
     ['a deposit line ItemBasedExpenseLineDetail ClassRef', 'deposit', lastLine('deposit', {}, { ClassRef: ID }, 'ItemBasedExpenseLineDetail')],
-    // spec-2 S7: an object inside a list the line holds.
-    ['a journal line reference in an object inside a list', 'journalentry', lastLine('journalentry', { SalesItemLineDetail: [{ ClassRef: ID }] })],
+    // spec-2 S7: an object inside a list the line holds, past its first (task-2 T2-3).
+    ['a journal line reference in an object inside a list', 'journalentry', lastLine('journalentry', { SalesItemLineDetail: [{}, { ClassRef: ID }] })],
   ])('%s: narrowed', async (_name, kind, over) => {
     expect(await hook(kind, over)).toEqual(NARROWED);
   });
