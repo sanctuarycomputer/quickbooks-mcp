@@ -1,10 +1,9 @@
 // Sanctuary Computer (quickbooks-mcp-444): the undo entry sends, contract 1.4 §24 and §27 (docs/contracts/quickbooks.md in Stacksbot):
 // each kind's one POST and its intent, the build step and the rules it still passes, a clear, and a reversal's second read of its original.
-import { describe, expect, it, jest } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { EventEmitter } from 'events';
 import { existsSync, rmSync, writeFileSync } from 'fs';
 import { basename } from 'path';
-import type { Writable } from 'stream';
 import { fileURLToPath } from 'url';
 import { Worker } from 'worker_threads';
 import { CLEAR } from '../../../../src/write/general/compare/record.js';
@@ -23,25 +22,77 @@ jest.setTimeout(30000);
 const rig = writeRig();
 
 // Changed by Sanctuary Computer (quickbooks-mcp-537): the fake receipt command runs in a worker thread, not a node process. Each undo asks it
-// six times or more, and a node process for each took a loaded machine past the 30 s. A worker runs the same file, whole, for each request, with
-// its own argv, environment, stdin, stdout and exit code, and frees its memory when it exits. (A vm context and module for each request was
-// faster, but about 190 KB of each stayed in memory for the rest of the run, measured over 400 runs, and fork CI's Windows job, which runs
-// every file in one process, ran out of heap: PR #26's first run.)
+// six times or more, and a node process for each took a loaded machine past the 30 s. The worker runs the same file, whole, for each request,
+// in a fresh vm context of its own, as its own process would (task-4 review T4-2 names where it differs, and no case here depends on it: a fake
+// that throws emits `error`, not `close 1`; an empty answer is one empty `data` chunk). A vm context isn't freed while its thread lives (about
+// 190 KB each, measured over 400 runs), and fork CI's Windows job, which runs every file in one process, ran out of heap with them in this one
+// (PR #26's first run); a worker for each request was slow under load (a case past 5 s, red/undo-worker-1.txt). So one worker serves the file
+// and is terminated after each test, which frees its contexts (ruling d-20261220-090808090).
 const FAKE = fileURLToPath(new URL('../../../fakes/receipt-cmd-general.mjs', import.meta.url));
-/** The kit's spawn, its command the fake's, run in a worker: a child that says what the run printed, then closes with its exit code. */
-const inWorker = ((node: string, argv: readonly string[], options: { env?: Record<string, string> } = {}) => {
+const CANONICAL = new URL('../../../../src/write/canonical.ts', import.meta.url).href;
+/** The worker: for each `{ id, argv, request }` it runs the fake once and posts what it printed and its exit code, or the error it threw. */
+const WORKER = `
+const { parentPort, workerData: { FAKE, CANONICAL } } = require('worker_threads');
+const vm = require('vm');
+const SOURCE = require('fs').readFileSync(FAKE, 'utf8');
+const META = require('url').pathToFileURL(FAKE).href;
+const IMPORTS = { 'node:crypto': () => import('node:crypto'), 'node:fs': () => import('node:fs'), '../../src/write/canonical.ts': () => import(CANONICAL) };
+parentPort.on('message', async ({ id, argv, request }) => {
+  let out = '';
+  const own = { argv, stdin: [Buffer.from(request)], stdout: { write: (text) => void (out += text) }, exitCode: 0 };
+  try {
+    const context = vm.createContext({ process: own, Buffer, URL, setTimeout });
+    const fake = new vm.SourceTextModule(SOURCE, { context, identifier: FAKE, initializeImportMeta: (meta) => void (meta.url = META) });
+    await fake.link(async (name) => {
+      const held = await IMPORTS[name]();
+      const names = Object.keys(held);
+      return new vm.SyntheticModule(names, function () { names.forEach((each) => this.setExport(each, held[each])); }, { context });
+    });
+    await fake.evaluate();
+    parentPort.postMessage({ id, out, code: own.exitCode });
+  } catch (e) {
+    parentPort.postMessage({ id, error: String(e) });
+  }
+});`;
+type Ran = { out: string; code: number } | { error: string };
+let receipts: { worker: Worker; waiting: Map<number, (ran: Ran) => void> } | undefined;
+let asked = 0;
+/** Runs the fake once for `request`, its argv as given, in the file's worker (started on first use): what it printed and its exit code. */
+async function runFake(argv: readonly string[], request: string): Promise<{ out: string; code: number }> {
+  if (receipts === undefined) {
+    const worker = new Worker(WORKER, { eval: true, workerData: { FAKE, CANONICAL } });
+    const waiting = new Map<number, (ran: Ran) => void>();
+    const fail = (error: string): void => { for (const done of waiting.values()) done({ error }); waiting.clear(); };
+    worker.on('message', ({ id, ...ran }: { id: number } & Ran) => { waiting.get(id)?.(ran); waiting.delete(id); });
+    worker.on('error', (e) => fail(String(e)));
+    worker.on('exit', () => fail('the receipt worker exited'));
+    receipts = { worker, waiting };
+  }
+  const { worker, waiting } = receipts;
+  const id = ++asked;
+  const ran = await new Promise<Ran>((done) => { waiting.set(id, done); worker.postMessage({ id, argv, request }); });
+  if ('error' in ran) throw new Error(ran.error);
+  return ran;
+}
+afterEach(async () => {
+  const held = receipts;
+  receipts = undefined;
+  await held?.worker.terminate();
+});
+/** The kit's spawn, its command the fake's: a child whose streams say what the run printed. */
+const inWorker = ((node: string, argv: readonly string[]) => {
   // Only the fake, run by this node: a command line the kit built wrong fails here as it would for real (task-4 review T4-1).
   if (node !== process.execPath || argv[0] !== FAKE) throw new Error(`the receipt worker was asked to run ${node} ${argv.join(' ')}`);
-  const worker = new Worker(FAKE, { argv: argv.slice(1), env: options.env ?? {}, stdin: true, stdout: true, stderr: true });
-  const child = Object.assign(new EventEmitter(), { stdin: worker.stdin as Writable, stdout: worker.stdout, stderr: worker.stderr, kill: () => void worker.terminate() });
-  // As a process's `close`: after it has exited and its stdout has ended. A throw in the fake is its exit code 1, as a process's would be.
-  let code: number | undefined;
-  let ended = false;
-  const close = (): void => void (code !== undefined && ended && child.emit('close', code));
-  worker.on('error', () => undefined);
-  worker.on('exit', (exit) => { code = exit; close(); });
-  worker.stdout.on('end', () => { ended = true; close(); });
-  worker.stdout.resume();
+  const child = Object.assign(new EventEmitter(), { stdin: Object.assign(new EventEmitter(), { end: (request: string) => void answer(request) }), stdout: new EventEmitter(), stderr: new EventEmitter(), kill: () => true });
+  const answer = async (request: string): Promise<void> => {
+    try {
+      const { out, code } = await runFake([node, ...argv], request);
+      child.stdout.emit('data', Buffer.from(out));
+      child.emit('close', code);
+    } catch (e) {
+      child.emit('error', e);
+    }
+  };
   return child;
 }) as unknown as WriteKit['spawn'];
 /** `undoing`, its server's receipt command run in a worker unless the kit gives its own spawn. */
