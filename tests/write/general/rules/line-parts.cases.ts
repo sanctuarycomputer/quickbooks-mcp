@@ -48,6 +48,13 @@ const ODD: [string, string, Rec[], Rec[], string][] = [
   ['a journal line whose payee is a vendor, in lower case', 'JournalEntry', payeeLines(entity('vendor')), plainJournal, 'detail'],
   ['a journal line whose payees, as a list, are a Vendor and an Employee', 'JournalEntry', payeeLines([entity('Vendor'), entity('Employee')] as unknown as Rec), plainJournal, 'detail'],
   ['a journal line whose detail, given as a list, names an Employee', 'JournalEntry', [{ ...journal('77'), JournalEntryLineDetail: [{ PostingType: 'Debit', AccountRef: { value: '77' }, Entity: entity('Employee') }] }, plainJournal[1]], plainJournal, 'detail'],
+  // quickbooks-mcp-536 (520 final-1 FA1, spec-1 S2): each of two details is read, the first and the second.
+  ...(['first', 'second'] as const).map((which): [string, string, Rec[], Rec[], string] => {
+    const plain = { PostingType: 'Debit', AccountRef: { value: '77' } };
+    const named = { ...plain, Entity: entity('Employee') };
+    const details = which === 'first' ? [named, plain] : [plain, named];
+    return [`a journal line whose detail, given as a list of two, names an Employee in the ${which}`, 'JournalEntry', [{ ...journal('77'), JournalEntryLineDetail: details }, plainJournal[1]], plainJournal, 'detail'];
+  }),
 ];
 
 const LINE_PARTS: Case[] = [
@@ -80,6 +87,12 @@ const LINE_PARTS: Case[] = [
   {
     name: 'line-parts: an Employee payee in the lines given, over stored lines with none, is no stored part',
     write: update('JournalEntry', stored('JournalEntry', { Line: plainJournal }), { Line: payeeLines(entity('Employee')) }),
+  },
+  // quickbooks-mcp-536 (520 final-1b FB3): the payee test is a journal line's alone, so an Entity another strict detail knows is no payee.
+  {
+    name: 'line-parts: an Employee Entity on a Deposit line whose strict detail knows Entity is no journal payee: it passes',
+    write: update('Deposit', stored('Deposit', { Line: [deposited('77', { Entity: { value: '5301', type: 'EMPLOYEE' } })] }), { Line: [deposited('77')] }),
+    reads: { lineKeys: { line: ['Amount', 'DepositLineDetail', 'Description'], detail: { DepositLineDetail: ['AccountRef', 'Entity'] } } },
   },
   {
     name: 'line-parts: a journal line NotBillable passes',

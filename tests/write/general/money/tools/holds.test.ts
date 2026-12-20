@@ -74,3 +74,21 @@ it('new lines over a Journal Entry line whose payee is a Vendor are sent (quickb
   expect(resultOf(await call())).toBe('sent');
   expect(bodies()).toHaveLength(1);
 });
+
+// quickbooks-mcp-536 (520 final-1 FA3): the other payee the strict journal line names.
+it('new lines over a Journal Entry line whose payee is a Customer are sent', async () => {
+  const { g, call, bodies } = moneyWorld(rig, 'journalentry-update', { Line: journalLines });
+  payeeOf('Customer')(g);
+  expect(resultOf(await call())).toBe('sent');
+  expect(bodies()).toHaveLength(1);
+});
+
+// quickbooks-mcp-536 (520 final-1b FB2): an update that gives no Line keeps the stored lines, the Employee payee with them.
+// QuickBooks answers the stored lines as they are, so the fake's answer holds the edited ones too.
+it('an update giving no Line over a Journal Entry line whose payee is an Employee is sent', async () => {
+  const { g, call, bodies } = moneyWorld(rig, 'journalentry-update');
+  payeeOf('Employee')(g);
+  g.stores({ Line: (g.books['journalentry/6401'] as { JournalEntry: { Line: unknown } }).JournalEntry.Line });
+  expect(resultOf(await call())).toBe('sent');
+  expect(bodies()).toEqual([expect.not.objectContaining({ Line: expect.anything() })]);
+});
