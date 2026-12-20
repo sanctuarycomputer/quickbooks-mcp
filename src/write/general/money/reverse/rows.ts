@@ -44,7 +44,7 @@ const rateOf = ({ ExchangeRate: rate }: Rec): number | undefined => (typeof rate
 /** `fields` without the names whose value is undefined: a part the original doesn't hold isn't sent. */
 const defined = (fields: Rec): Rec => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 
-/** An amount in cents, or undefined when it is no finite number: a text is none, whatever it spells. */
+/** An amount in cents, or undefined when it is no number or too large for whole cents: a text is none, whatever it spells. */
 function centsOf(amount: unknown): number | undefined {
   const cents = typeof amount === "number" ? Math.round(amount * 100) : undefined;
   return Number.isSafeInteger(cents) ? cents : undefined;

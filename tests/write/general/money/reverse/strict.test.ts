@@ -41,6 +41,7 @@ const lastLine = (kind: Kind, line: Rec, detail: Rec = {}): Rec => {
   return { Line: [...lines.slice(0, -1), { ...last, ...line, [DETAIL[kind]]: { ...last[DETAIL[kind]], ...detail } }], TotalAmt: ORIGINALS[kind].stored.TotalAmt };
 };
 const LINED: Kind[] = ['journalentry', 'card', 'credit', 'cash', 'deposit'];
+const REFS = ['ClassRef', 'DepartmentRef', 'CustomerRef'];
 const IDLESS: [string, unknown][] = [
   ['a name alone', { name: 'Fixture' }],
   ['a value that is no id', { value: 'abc' }],
@@ -53,6 +54,10 @@ describe('a held reference with no id is narrowed, never dropped (436 FA1, FB6)'
     ["a journalentry line's DepartmentRef", 'journalentry', (DepartmentRef) => lastLine('journalentry', {}, { DepartmentRef })],
     ...(['card', 'credit', 'cash', 'deposit'] as Kind[]).map((kind): [string, Kind, (ref: unknown) => Rec] => [`a ${kind}'s DepartmentRef`, kind, (DepartmentRef) => ({ DepartmentRef })]),
     ...(['card', 'credit', 'cash'] as Kind[]).map((kind): [string, Kind, (ref: unknown) => Rec] => [`a ${kind} line's CustomerRef`, kind, (CustomerRef) => lastLine(kind, {}, { CustomerRef })]),
+    // On the record, for every row, and on the line itself rather than its detail: no row carries a reference from these, so only the
+    // strict read stands between it and a silent drop (task-2 review T2-1).
+    ...KINDS.flatMap((kind) => REFS.filter((ref) => ref !== 'DepartmentRef' || kind === 'journalentry' || kind === 'transfer').map((ref): [string, Kind, (ref: unknown) => Rec] => [`the ${kind} record's ${ref}`, kind, (held) => ({ [ref]: held })])),
+    ...LINED.flatMap((kind) => REFS.map((ref): [string, Kind, (ref: unknown) => Rec] => [`a ${kind} line's own ${ref}`, kind, (held) => lastLine(kind, { [ref]: held })])),
   ];
   it.each(places.flatMap(([place, kind, over]) => IDLESS.map(([shape, ref]): [string, string, Kind, Rec] => [place, shape, kind, over(ref)])))('%s, %s', async (_place, _shape, kind, over) => {
     expect(await hook(kind, over)).toEqual(NARROWED);
@@ -73,6 +78,10 @@ describe('a mark, a rate or a currency it cannot read is narrowed (436 FB6, FB7)
     ['a credit rate held as an object', 'credit', { ExchangeRate: {} }],
     ['a journal currency with no code', 'journalentry', { CurrencyRef: { name: 'Euro' } }],
     ['a card currency with an empty code', 'card', { CurrencyRef: { value: '' } }],
+    ['a journal currency held as text', 'journalentry', { CurrencyRef: 'USD' }],
+    ['a card Credit held as an object', 'card', { Credit: {} }],
+    ['a journal Adjustment held as a list', 'journalentry', { Adjustment: [] }],
+    ['a journal rate held as true', 'journalentry', { ExchangeRate: true }],
   ])('%s', async (_name, kind, over) => {
     expect(await hook(kind, over)).toEqual(NARROWED);
   });
@@ -123,6 +132,9 @@ describe('an amount that is no number is narrowed (436 FA6)', () => {
   });
   it.each<[string, unknown]>([...NONE, ['below zero', -300]])("a Transfer's, %s", async (_shape, Amount) => {
     expect(await hook('transfer', { Amount })).toEqual(NARROWED);
+  });
+  it('a Transfer of zero is no amount below zero: it goes', async () => {
+    expect(await hook('transfer', { Amount: 0 })).toMatchObject({ ok: true, fields: { Amount: 0 } });
   });
   // The total is as the text would post, so the text alone refuses.
   const back = (Amount: unknown, TotalAmt: number): Rec => ({ CashBack: { AccountRef: { value: '37' }, Amount }, TotalAmt });

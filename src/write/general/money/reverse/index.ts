@@ -17,7 +17,7 @@ const ROWS: Readonly<Record<string, (input: RowInput) => Promise<Reversal | Refu
   Deposit: deposit,
 });
 
-/** Whether a reversal has more lines than one record may hold (contract 1.4 §24 `size`). */
+/** Whether a reversal has more lines than one record may hold (contract 1.4 §24 `size`): the limit `rules/line-parts.ts` holds, unexported. */
 const isTooLong = ({ Line: lines }: Rec): boolean => listOf(lines).length > 100;
 
 /** Paid, applied or linked since: a `LinkedTxn` on the record or a line, or a `Balance` other than its total. */
