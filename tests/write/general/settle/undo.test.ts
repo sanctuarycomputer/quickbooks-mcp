@@ -24,6 +24,8 @@ const rig = writeRig();
 
 // Changed by Sanctuary Computer (quickbooks-mcp-537): the fake receipt command runs in this process. Each undo asks it six times or more, and
 // a node process for each took a loaded machine past the 30 s. It is the same file, run whole for each request as its own process would be.
+// Where it differs from a process (task-4 review T4-2), no case here depends on it: a fake that throws emits `error`, not `close 1`; an empty
+// answer is one empty `data` chunk; and `close` follows `stdin.end` with no turn of the event loop between them.
 const FAKE = fileURLToPath(new URL('../../../fakes/receipt-cmd-general.mjs', import.meta.url));
 const FAKE_SOURCE = readFileSync(FAKE, 'utf8');
 /** What the fake imports, by the name it asks for. */
@@ -48,6 +50,8 @@ async function runFake(argv: readonly string[], request: string): Promise<{ out:
 }
 /** The kit's spawn, its command the fake's: a child whose streams say what the run printed. */
 const inProcess = ((node: string, argv: readonly string[]) => {
+  // Only the fake, run by this node: a command line the kit built wrong fails here as it would for real (task-4 review T4-1).
+  if (node !== process.execPath || argv[0] !== FAKE) throw new Error(`in-process receipt command asked to run ${node} ${argv.join(' ')}`);
   const child = Object.assign(new EventEmitter(), { stdin: Object.assign(new EventEmitter(), { end: (request: string) => void answer(request) }), stdout: new EventEmitter(), stderr: new EventEmitter(), kill: () => true });
   const answer = async (request: string): Promise<void> => {
     try {
