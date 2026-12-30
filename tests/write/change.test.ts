@@ -248,6 +248,15 @@ describe('A1.14: the switch, the size and their order', () => {
     expect(existsSync(w.switchPath)).toBe(true);
     expect(await client.callTool(args())).toEqual(expected('disabled.json'));
   });
+  it('an id-mismatch whose unlink fails, the refetch moved with the after values: sent with writes_off false, and no by-hand sentence (a success’s writes_off says it)', async () => {
+    const w = world(rig, { intent: ['intent-ok.json'], outcome: [{ answer: { ok: true, notion: true } }] });
+    w.post = () => {
+      w.books['purchase/1001'] = fixture('answers/update-sent.json').body;
+      return stubOf(((f) => ((f.body.Purchase.Id = '1009'), f))(fixture('answers/update-sent.json')));
+    };
+    const { client } = await w.start({ fs: { stat: createKit().fs.stat, unlink: async () => Promise.reject(errno('EACCES')) } });
+    expect(await client.callTool(args())).toEqual(successWith('sent-id-mismatch.json', { writes_off: false }));
+  });
   it('an id-mismatch with the switch already gone (ENOENT), the refetch unmoved: unknown-id-mismatch.json, no by-hand sentence', async () => {
     const w = world(rig, { intent: ['intent-ok.json'], outcome: ['outcome-id-mismatch.json'] });
     w.post = () => {
