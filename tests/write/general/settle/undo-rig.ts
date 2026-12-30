@@ -75,7 +75,8 @@ export const KINDS = {
     attempt: attemptOf(),
     plan: { ok: true, fields: { EntityRef: CLEAR } },
     key: 'quickbooks-write:garden3d:g:purchase:6101:6:1',
-    over: { SyncToken: '7' },
+    // The rig counts on from the edited record's SyncToken 6 (quickbooks-mcp-391).
+    over: {},
     fixture: 'restore-sent',
   },
   inactivate: {
