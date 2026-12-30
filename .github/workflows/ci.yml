@@ -24,4 +24,6 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run lint
-      - run: npm test -- --runInBand
+      # Sanctuary Computer (quickbooks-mcp-764): one file at a time, in a worker Jest replaces once its heap passes 2 GB.
+      # With --runInBand one process ran the whole suite, and its heap reached V8's limit (about 4 GB): exit 134.
+      - run: npm test -- --maxWorkers=1 --workerIdleMemoryLimit=2GB --logHeapUsage
