@@ -40,7 +40,7 @@ export function selfSigned(alt: AltName): { key: string; cert: string } {
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const now = Date.now();
   const serial = crypto.randomBytes(8);
-  // Positive (the top bit clear) and never led by a zero byte, which DER refuses (quickbooks-mcp-764).
+  // Positive (the top bit clear), and never a zero first byte: DER refuses one before a byte under 0x80 (quickbooks-mcp-764).
   serial[0] = (serial[0] & 0x7f) | 0x01;
   const general = 'ip' in alt ? tlv(0x87, Buffer.from(alt.ip.split('.').map(Number))) : tlv(0x82, Buffer.from(alt.dns));
   const san = seq(oid('2.5.29.17'), tlv(0x04, seq(general)));

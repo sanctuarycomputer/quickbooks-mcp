@@ -1,5 +1,5 @@
-// Sanctuary Computer (quickbooks-mcp-764): the test certificate's serial is random, and DER refuses a positive number
-// that starts with a padding zero byte, so about 1 certificate in 256 couldn't be read. Each case forces the 8 bytes.
+// Sanctuary Computer (quickbooks-mcp-764): the test certificate's serial is random, and DER refuses a number whose first
+// byte is zero when the next is under 0x80, so about 1 certificate in 256 couldn't be read. Each case forces the 8 bytes.
 import crypto from 'crypto';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { selfSigned } from './self-signed.js';
