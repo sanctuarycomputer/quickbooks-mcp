@@ -8,6 +8,7 @@ import type { WriteRuntime } from "../../helpers/register-tool.js";
 import { GuardRefusedError } from "../../http-guard.js";
 import { postGeneral, type UpdateAnswer } from "../client.js";
 import type { ChangeTools } from "../change.js";
+import { cutDiff } from "../diff-names.js";
 import { askOutcome, type GeneralOutcome } from "../general-receipt.js";
 import { sha256Hex } from "../guard-rules.js";
 import { checkGeneral } from "../pre-send.js";
@@ -17,7 +18,7 @@ import { compareStored } from "./compare/compare.js";
 import type { Changes } from "./compare/record.js";
 import { pathOf, type GeneralEntityDef, type Rec } from "./family.js";
 import { canonicalId, isSyncToken } from "./reads.js";
-import { cutDiff, turnOffBoth } from "./settle.js";
+import { turnOffBoth } from "./settle.js";
 import { generalChange, generalError, type GeneralChange } from "./texts.js";
 
 /** One per attempt. QuickBooks may know a repeat by it; nothing here relies on that. */
@@ -140,7 +141,8 @@ export async function sendGeneral(ctx: SendContext): Promise<CallToolResult> {
         )
       : generalError(
           said.reason,
-          said.kase,
+          // The switch file is still there, and only this server's latch holds (quickbooks-mcp-391).
+          said.kase === "id-mismatch" && switches.tail !== undefined ? "id-mismatch-stuck" : said.kase,
           { receipt: key, code: said.code, intuit_tid: said.tid, note: said.outcome.note === null ? undefined : "id-mismatch", recorded: recorded === "notion" ? undefined : recorded },
           { code: said.code },
         );

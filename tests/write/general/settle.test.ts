@@ -6,7 +6,7 @@ import { basename, join } from 'path';
 import { currentCall } from '../../../src/clients/call-context.js';
 import { canonicalJson, sha256Hex } from '../../../src/write/canonical.js';
 import type { GeneralAttempt, GeneralIntentLine } from '../../../src/write/general-receipt.js';
-import { cutDiff, settlePending, settleRow, turnOffBoth } from '../../../src/write/general/settle.js';
+import { settlePending, settleRow, turnOffBoth } from '../../../src/write/general/settle.js';
 import type { Rec } from '../../../src/write/general/rules/index.js';
 import { createKit, type WriteKit } from '../../../src/write/kit.js';
 import { createSwitch } from '../../../src/write/switch.js';
@@ -121,19 +121,6 @@ describe('settleRow (A4.1)', () => {
     const lines = [line({ Id: '1', LineNum: 1 })];
     expect(settleRow(attempt({ before: { Line: lines }, after: { Line: [line()] } }), found({ Id: '6101', SyncToken: '5', Line: lines }), PURCHASE)).toMatchObject({ result: 'failed', sync_token_after: '5' });
   });
-});
-
-describe('cutDiff (D8)', () => {
-  it.each<[string[], string[]]>([
-    [['Line.Amount', 'DocNumber'], ['DocNumber', 'Line.Amount']],
-    [['B', 'A', 'B'], ['A', 'B']],
-    [[`Line.${'x'.repeat(60)}`], ['Line', 'diff:cut']],
-    [['Line.a[b', 'Line.c d'], ['Line', 'diff:cut']],
-    [['a[b.c'], ['diff:cut', 'field']],
-    [['y'.repeat(65)], ['diff:cut', 'field']],
-    [['y'.repeat(64)], ['y'.repeat(64)]],
-    [[''], ['diff:cut', 'field']],
-  ])('%j is %j', (names, cut) => expect(cutDiff(names)).toEqual(cut));
 });
 
 /** A started world with both switch files there, and what a settle needs of it. `beforeOff` runs each time the settle turns the switches off, just before (528). */

@@ -235,6 +235,28 @@ describe('A1.14: the switch, the size and their order', () => {
     expect(await client.callTool(args())).toEqual(expected('disabled.json'));
     expect(rig.net.calls).toEqual([]);
   });
+  // quickbooks-mcp-391 (294 FA1, FB1): only this server's latch holds, so the text says that, and tells the reader to delete the file.
+  it.each<[string, Json, string]>([
+    ['recorded', { ok: true, notion: true }, ''],
+    ['not confirmed recorded', { ok: false }, '\nrecorded: none'],
+  ])('an id-mismatch whose unlink fails, the refetch unmoved, the outcome %s: this server has stopped categorizing, and the by-hand sentence; the next call disabled', async (_label, answer, head) => {
+    const w = world(rig, { intent: ['intent-ok.json'], outcome: [{ answer }] });
+    w.post = () => stubOf(((f) => ((f.body.Purchase.Id = '1009'), f))(fixture('answers/update-sent.json')));
+    const { client } = await w.start({ fs: { stat: createKit().fs.stat, unlink: async () => Promise.reject(errno('EACCES')) } });
+    const text = `reason: write:unknown\nreceipt: ${KEY}\nnote: id-mismatch${head}\n\nQuickBooks answered with another transaction's id; this server has stopped categorizing until it restarts. The switch file couldn't be deleted; delete it by hand.`;
+    expect(await client.callTool(args())).toEqual({ content: [{ type: 'text', text }], isError: true });
+    expect(existsSync(w.switchPath)).toBe(true);
+    expect(await client.callTool(args())).toEqual(expected('disabled.json'));
+  });
+  it('an id-mismatch with the switch already gone (ENOENT), the refetch unmoved: unknown-id-mismatch.json, no by-hand sentence', async () => {
+    const w = world(rig, { intent: ['intent-ok.json'], outcome: ['outcome-id-mismatch.json'] });
+    w.post = () => {
+      rmSync(w.switchPath);
+      return stubOf(((f) => ((f.body.Purchase.Id = '1009'), f))(fixture('answers/update-sent.json')));
+    };
+    const { client } = await w.start();
+    expect(await client.callTool(args())).toEqual(expected('unknown-id-mismatch.json'));
+  });
   it('a sent-diff with the switch already gone (ENOENT): writes_off false, no latch; recreated, the next call sends', async () => {
     const w = world(rig, { intent: ['intent-ok.json', { answer: { ok: true, key: KEY.replace(/1$/, '2'), n: 2 } }], outcome: ['outcome-sent.json', 'outcome-sent.json'] });
     w.post = (_c, n) => {

@@ -8,6 +8,7 @@ import { clearFailure } from "../../clients/call-context.js";
 import { GuardRefusedError } from "../../http-guard.js";
 import { canonicalJson } from "../canonical.js";
 import { notDeleted } from "../change.js";
+import { cutDiff } from "../diff-names.js";
 import { askLookup, askOutcome, askPending, type GeneralAttempt, type GeneralOutcome, type ReceiptDoor } from "../general-receipt.js";
 import { sha256Hex } from "../guard-rules.js";
 import type { WriteKit } from "../kit.js";
@@ -21,14 +22,6 @@ import { canonicalId, isSyncToken, readById } from "./reads.js";
 import { own, text } from "./rules/record.js";
 import { findMade } from "./settle/create.js";
 import { isSound } from "./settle/depth.js";
-
-const DIFF_NAME = /^[A-Za-z0-9_:.-]{1,64}$/;
-/** A diff's names as the receipt command takes them, sorted: one it wouldn't take gives its first segment, or `field`, and `diff:cut` says so. */
-export function cutDiff(names: readonly string[]): string[] {
-  const fits = (name: string): boolean => DIFF_NAME.test(name);
-  const cut = names.map((name) => (fits(name) ? name : ([name.split(".")[0]].find(fits) ?? "field")));
-  return [...new Set([...cut, ...(names.every(fits) ? [] : ["diff:cut"])])].sort();
-}
 
 /** A failed read's own reason isn't looked at: a settle that can't read records `unknown`, and the call goes on. */
 type Read = { kind: "found"; record: Record<string, unknown> } | { kind: "missing" } | { kind: "failed" };

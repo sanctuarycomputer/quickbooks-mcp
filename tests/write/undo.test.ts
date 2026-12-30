@@ -249,6 +249,16 @@ describe('A2.2: a due unknown is settled first; the prepare point', () => {
     expect([existsSync(w.switchPath), rig.posts().length]).toEqual([false, 1]);
   });
 
+  it('a settled sent-diff naming a field the receipt command would not take: recorded under the cut names, and the undo goes on (quickbooks-mcp-391)', async () => {
+    const w = undoWorld({ lookup: [lookup(unknownAt(DUE))], intent: [{ answer: { ok: true, key: NEW, n: 1 } }], outcome: [OK, OK] });
+    w.books['purchase/1001'] = afterBook((txn) => Object.assign(txn, { TotalAmt: 121, 'Odd Name': 1 }));
+    const { client } = await w.start();
+    // The fake refuses an outcome the real command wouldn't take: the undo would end write:receipt-failed.
+    expect(await client.callTool(undo())).toEqual({ content: [...expected(`${UNDO}/sent.json`).content, { type: 'text', text: 'WARNING: Writes are switched off.' }] });
+    expect(w.fake.requests()[1]).toMatchObject({ cmd: 'outcome', key: KEY, result: 'sent-diff', diff: ['TotalAmt', 'diff:cut', 'field'] });
+    expect(rig.posts()).toHaveLength(1);
+  });
+
   it('no settle due (the latest outcome sent), the prepare before step 6 failing (Stacks 403): stacks-auth, 286’s text less (403), nothing fetched', async () => {
     const w = undoWorld();
     rig.stacks = stacksFake({ byKey: { garden3d: '403.json' } });
@@ -970,8 +980,9 @@ describe('task-8-1 TM6: undo on its server’s mono and switch (spec §3 T1, T2)
       'the undo’s own send answered with another transaction’s id (id-mismatch)',
       own,
       (w) => (w.post = () => ({ status: 200, body: JSON.stringify({ Purchase: { ...afterBook().Purchase, Id: '1009', SyncToken: '5' }, time: TIME }) })),
-      /^reason: write:unknown\nreceipt: [^\n]*\nnote: id-mismatch\n/,
+      /^reason: write:unknown\nreceipt: [^\n]*\nnote: id-mismatch\n\nQuickBooks answered with another transaction's id; this server has stopped categorizing until it restarts\. The switch file couldn't be deleted; delete it by hand\.$/,
     ],
+  // quickbooks-mcp-391: with no settle in the call, an undo's own error says it too.
   ])('%s, the switch file undeletable: the latch is the server’s one, so categorize is then refused (disabled.json)', async (_label, script, setup, first) => {
     const w = undoWorld(script);
     setup(w);
@@ -1124,6 +1135,8 @@ describe('T9 TQ1 (task-9-1 TR1, TR3-TR5, TR8): once step 4’s settle found a se
   /** A 400 Fault whose Message QuickBooks wrote as `message`: the 1.0 http-400 carries it as its free text. */
   const said400 = (message: string) => ({ answer: { status: 400, body: JSON.stringify({ Fault: { Error: [{ Message: message, code: '9999' }], type: 'ValidationFault' }, time: TIME }) } });
   const ID_MISMATCH = "QuickBooks answered with another transaction's id; writes are switched off.";
+  /** The same with the file still there: only this server's latch holds (quickbooks-mcp-391). */
+  const ID_MISMATCH_STUCK = "QuickBooks answered with another transaction's id; this server has stopped categorizing until it restarts.";
   /** Each error after the settle: its setup (the script's intent answer, and the world), the result's text before any sentence. */
   const ERRORS: Array<[string, { intent?: unknown; setup?: (w: World) => Json | void }, string]> = [
     [
@@ -1193,7 +1206,7 @@ describe('T9 TQ1 (task-9-1 TR1, TR3-TR5, TR8): once step 4’s settle found a se
     w.books['purchase/1001'] = diffBook();
     w.post = idMismatch(w, () => undefined);
     const { client } = await w.start(SETTLES[kind].start(w));
-    expect(await client.callTool(undo())).toEqual(errorText(`reason: write:unknown\nreceipt: ${NEW}\nnote: id-mismatch\n\n${ID_MISMATCH}${tail}`));
+    expect(await client.callTool(undo())).toEqual(errorText(`reason: write:unknown\nreceipt: ${NEW}\nnote: id-mismatch\n\n${kind === 'stuck' ? ID_MISMATCH_STUCK : ID_MISMATCH}${tail}`));
   });
 
   /** contract §14's writes_off as the home grammar test reads it (quickbooks-write-contract.test.js, rule `change-writes-off`). */
@@ -1311,7 +1324,7 @@ describe('T9 TQ1 (task-9-1 TR1, TR3-TR5, TR8): once step 4’s settle found a se
     w.post = idMismatch(w, () => undefined);
     setup(w);
     const { client } = await w.start({ fs: plannedFs(...plan) });
-    expect(await client.callTool(undo())).toEqual(errorText(`reason: write:unknown\nreceipt: ${NEW}\nnote: id-mismatch\n\n${ID_MISMATCH}${tail}`));
+    expect(await client.callTool(undo())).toEqual(errorText(`reason: write:unknown\nreceipt: ${NEW}\nnote: id-mismatch\n\n${tail === STUCK ? ID_MISMATCH_STUCK : ID_MISMATCH}${tail}`));
     expect(existsSync(w.switchPath)).toBe(file);
   });
 });

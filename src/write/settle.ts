@@ -5,6 +5,7 @@
 import type { WriteConfig } from "../clients/config.js";
 import { outcomeRecorded, type Lookup } from "./answers.js";
 import { compareDigests, type ResolvedChange, type Transaction } from "./compare.js";
+import { cutDiff } from "./diff-names.js";
 import type { WriteKit } from "./kit.js";
 import { runReceipt } from "./receipt-cmd.js";
 import { prop } from "./rules.js";
@@ -100,7 +101,7 @@ export async function settle(
     if (ahead > BigInt(1)) return outcome("sent", { sync_token_after: token, note: "edited-since" });
     // Row 8: the compare through the intent's digests.
     const compared = compareDigests(got.txn, intent.digests, changes);
-    return compared.same ? outcome("sent", { sync_token_after: token }) : outcome("sent-diff", { sync_token_after: token, diff: compared.fields });
+    return compared.same ? outcome("sent", { sync_token_after: token }) : outcome("sent-diff", { sync_token_after: token, diff: cutDiff(compared.fields) });
   }
   // Row 10: moved without the after values, or a lower SyncToken.
   return outcome("unsettled");

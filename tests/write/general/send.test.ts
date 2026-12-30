@@ -362,11 +362,23 @@ describe('both switches off (A2.3)', () => {
     expect(result.content.slice(1)).toEqual([{ type: 'text', text: `WARNING: ${STUCK}` }]);
   });
 
-  it('the same after another Id: the error ends with it', async () => {
+  it('the same after another Id: the error ends with it, and says only this server has stopped', async () => {
     const { g, call } = sending('class-update');
     g.stores({ Id: '5409' });
     await g.start(stuck('write-enabled', 'general-write-enabled'));
-    expect(textOf(await call())).toBe(`${textOf(fixtureOf('unknown-id-mismatch'))} ${STUCK}`);
+    // quickbooks-mcp-391: not "writes are switched off": the files are there, and only this server's latch holds.
+    const [head] = textOf(fixtureOf('unknown-id-mismatch')).split('\n\n');
+    expect(textOf(await call())).toBe(`${head}\n\nQuickBooks answered with another record's Id; this server has stopped the writes whose switch file it couldn't delete until it restarts; it will be settled by a later call. ${STUCK}`);
+    expect(await call()).toEqual(fixtureOf('purchase-create-disabled'));
+  });
+
+  it.each(['write-enabled', 'general-write-enabled'])('the same after another Id with only %s stuck', async (name) => {
+    const { g, call } = sending('class-update');
+    g.stores({ Id: '5409' });
+    await g.start(stuck(name));
+    const text = textOf(await call());
+    expect(text).toContain("; this server has stopped the writes whose switch file it couldn't delete until it restarts; ");
+    expect(text).not.toContain('switched off');
   });
 });
 

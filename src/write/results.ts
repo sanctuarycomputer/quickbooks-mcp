@@ -151,6 +151,7 @@ const TEXTS = table({
     send: "QuickBooks didn't answer; the change will be settled by a later check.",
     "recorded-none": "No answer, and the outcome wasn't confirmed recorded.",
     "id-mismatch": "QuickBooks answered with another transaction's id; writes are switched off.",
+    "id-mismatch-stuck": "QuickBooks answered with another transaction's id; this server has stopped categorizing until it restarts.",
     undo: "That change's result isn't settled yet; try again in a few minutes.",
   }),
   "write:changed-since": one("Someone changed these lines since; nothing was sent."),

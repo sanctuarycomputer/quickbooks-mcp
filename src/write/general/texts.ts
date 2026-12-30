@@ -32,6 +32,7 @@ const TEXTS: Readonly<Record<string, Cases>> = Object.freeze({
   "write:unknown": Object.freeze({
     "": "The send had no answer; it will be settled by a later call.",
     "id-mismatch": "QuickBooks answered with another record's Id; writes are switched off; it will be settled by a later call.",
+    "id-mismatch-stuck": "QuickBooks answered with another record's Id; this server has stopped the writes whose switch file it couldn't delete until it restarts; it will be settled by a later call.",
     undo: "The attempt it names is still unknown after the settle-first; it will be settled by a later call.",
   }),
   "write:closed": Object.freeze({
