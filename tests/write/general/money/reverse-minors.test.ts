@@ -51,4 +51,14 @@ describe('a mark or a rate no row reads is narrowed on every row (537 final-1b F
   it.each(KINDS.flatMap((kind) => PARTS.map(([part, over]): [string, Kind, Rec] => [part, kind, over])))('%s, on a %s', async (_part, kind, over) => {
     expect(await hook(kind, over)).toEqual(NARROWED);
   });
+
+  // quickbooks-mcp-391 (536 final-1 FA1): not only a text is unread. A number is no mark; it is a rate, so the rate here is `true`.
+  const OTHERS: [string, Rec][] = [
+    ['a Credit held as a number', { Credit: 1 }],
+    ['an Adjustment held as a number', { Adjustment: 1 }],
+    ['a rate held as true', { ExchangeRate: true }],
+  ];
+  it.each((['transfer', 'deposit'] as Kind[]).flatMap((kind) => OTHERS.map(([part, over]): [string, Kind, Rec] => [part, kind, over])))('%s, on a %s', async (_part, kind, over) => {
+    expect(await hook(kind, over)).toEqual(NARROWED);
+  });
 });

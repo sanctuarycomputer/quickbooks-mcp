@@ -393,12 +393,13 @@ export function generalWorld(rig: Rig, script: GeneralScript = {}, defs: readonl
     intents: (): Json[] => requests().filter(({ cmd }) => cmd === 'intent'),
     gets: (): string[] => rig.net.calls.filter((c) => c.hostname === QBO_HOST && !qboPath(c).startsWith('companyinfo/')).map(qboPath),
     outcomes: (): Json[] => requests().filter(({ cmd }) => cmd === 'outcome'),
-    /** What QuickBooks answers a write it stores: a create's record with the next id, an update's over the stored one; `over` on top. */
+    /** What QuickBooks answers a write it stores: a create's record with the next id, a sparse update's over the one the books hold,
+     * as `edit` left it, and a whole one's as its body alone, what it leaves out cleared (quickbooks-mcp-391); `over` on top. */
     stored: (call: StubCall, over: Json = {}): Json => {
       const entity = CONTRACT_ENTITIES.find((name) => name.toLowerCase() === qboPath(call))!;
       const body = JSON.parse(call.body);
-      const held = STORED[entity];
-      const made = body.Id === undefined ? { ...body, Id: String(Number(held.Id) + 1), SyncToken: '0' } : { ...held, ...body, SyncToken: String(Number(held.SyncToken) + 1) };
+      const held = (w.books[`${entity.toLowerCase()}/${STORED[entity].Id}`] as Json)[entity];
+      const made = body.Id === undefined ? { ...body, Id: String(Number(STORED[entity].Id) + 1), SyncToken: '0' } : { ...(body.sparse === true ? held : {}), ...body, SyncToken: String(Number(held.SyncToken) + 1) };
       return { [entity]: { ...made, domain: 'QBO', sparse: false, ...over }, time: '2026-11-18T07:00:00.000-08:00' };
     },
     /** QuickBooks stores every write, with `over` on its record. */

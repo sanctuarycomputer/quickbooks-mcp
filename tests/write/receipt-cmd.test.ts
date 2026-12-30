@@ -154,6 +154,8 @@ describe('answers', () => {
     ['exit 1', { ping: [{ misbehave: 'exit 1' }] }],
     ['no JSON', { ping: [{ misbehave: 'no-json' }] }],
     ['two JSON objects', { ping: [{ misbehave: 'two-json' }] }],
+    // quickbooks-mcp-391 (294 final-1b FB4): each code is its own case, so no single one can be let through.
+    ['an ok answer, then exit 1', { ping: [{ misbehave: 'ok-then-exit 1', value: { ok: true } }] }],
     ['an ok answer, then exit 2', { ping: [{ misbehave: 'ok-then-exit 2', value: { ok: true } }] }],
     ['JSON that is an array', { ping: [{ misbehave: 'raw', text: '[]' }] }],
     ['JSON that is a string', { ping: [{ misbehave: 'raw', text: '"ok"' }] }],

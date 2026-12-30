@@ -84,11 +84,10 @@ it('new lines over a Journal Entry line whose payee is a Customer are sent', asy
 });
 
 // quickbooks-mcp-536 (520 final-1b FB2): an update that gives no Line keeps the stored lines, the Employee payee with them.
-// QuickBooks answers the stored lines as they are, so the fake's answer holds the edited ones too.
+// The rig answers from the edited record, as QuickBooks does (quickbooks-mcp-391).
 it('an update giving no Line over a Journal Entry line whose payee is an Employee is sent', async () => {
   const { g, call, bodies } = moneyWorld(rig, 'journalentry-update');
   payeeOf('Employee')(g);
-  g.stores({ Line: (g.books['journalentry/6401'] as { JournalEntry: { Line: unknown } }).JournalEntry.Line });
   expect(resultOf(await call())).toBe('sent');
   expect(bodies()).toHaveLength(1);
   expect(bodies()[0]).not.toHaveProperty('Line');
