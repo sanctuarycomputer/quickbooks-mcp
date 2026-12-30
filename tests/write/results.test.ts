@@ -246,6 +246,8 @@ const TABLE: Array<[string, string, string]> = [
   ['write:unknown', 'send', 'QuickBooks didn\'t answer; the change will be settled by a later check.'],
   ['write:unknown', 'recorded-none', 'No answer, and the outcome wasn\'t confirmed recorded.'],
   ['write:unknown', 'id-mismatch', 'QuickBooks answered with another transaction\'s id; writes are switched off.'],
+  // quickbooks-mcp-391 (294 FA1, FB1): the switch file couldn't be deleted, so only this server's latch holds.
+  ['write:unknown', 'id-mismatch-stuck', 'QuickBooks answered with another transaction\'s id; this server has stopped categorizing until it restarts.'],
   ['write:unknown', 'undo', 'That change\'s result isn\'t settled yet; try again in a few minutes.'],
   ['write:changed-since', '', 'Someone changed these lines since; nothing was sent.'],
   ['write:not-sent', '', 'That change was never sent.'],

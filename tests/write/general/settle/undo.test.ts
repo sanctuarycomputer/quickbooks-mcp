@@ -516,7 +516,8 @@ describe('what its settles find goes with the answer (Review Focus 3)', () => {
     expect(result.content).toHaveLength(1);
     expect(textOf(result)).toContain('note: id-mismatch');
     expect(times(textOf(result), STUCK)).toBe(1);
-    expect(textOf(result).endsWith(` ${STUCK}`)).toBe(true);
+    // The words before it are the stuck case's too (quickbooks-mcp-391).
+    expect(textOf(result).endsWith(`\n\nQuickBooks answered with another record's Id; this server has stopped the writes whose switch file it couldn't delete until it restarts; it will be settled by a later call. ${STUCK}`)).toBe(true);
   });
 
   // Changed by Sanctuary Computer (quickbooks-mcp-528), 444 final FB1: "Writes are switched off." only when a turnOff in this call deleted a file, as src/write/undo.ts says it.

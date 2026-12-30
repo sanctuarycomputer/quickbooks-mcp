@@ -77,6 +77,33 @@ describe('A1.16, with a module mocked', () => {
     expect(existsSync(w.switchPath)).toBe(false);
   });
 
+  /** The kit's fs whose unlink fails (the latch). */
+  const stuckFs = async () => {
+    const { createKit } = await import('../../src/write/kit.js');
+    const { stat } = createKit().fs;
+    return { stat, unlink: async () => Promise.reject(Object.assign(new Error('EACCES'), { code: 'EACCES' })) } as any;
+  };
+  const BY_HAND = " The switch file couldn't be deleted; delete it by hand.";
+  it('quickbooks-mcp-391: the same with the switch file undeletable: what was decided, then the by-hand sentence, and never that writes are off', async () => {
+    writeSuccess.mockImplementationOnce(boom);
+    const w = world(rig, { intent: ['intent-ok.json'], outcome: [{ answer: { ok: true, notion: true } }] });
+    w.post = () => stubOf(fixture('answers/stored-amount.json'));
+    const { client } = await w.start({ fs: await stuckFs() });
+    expect(await client.callTool(call())).toEqual(
+      unknownWith('', `QuickBooks stored the change, with differences from what was asked. Its outcome, sent-diff, was recorded; this result couldn't be written.${BY_HAND}`),
+    );
+    expect(existsSync(w.switchPath)).toBe(true);
+  });
+  it('quickbooks-mcp-391: an id-mismatch with the switch file undeletable, and it can’t be rendered: the last answer says this server has stopped categorizing, then the by-hand sentence', async () => {
+    writeError.mockImplementationOnce(boom);
+    const w = world(rig, { intent: ['intent-ok.json'], outcome: [{ answer: { ok: true, notion: true } }] });
+    w.post = mismatch(w, fixture('fetched/purchase-1001.json'));
+    const { client } = await w.start({ fs: await stuckFs() });
+    expect(await client.callTool(call())).toEqual(
+      unknownWith('\nnote: id-mismatch', `QuickBooks answered with another transaction's id; this server has stopped categorizing until it restarts.${BY_HAND}`),
+    );
+  });
+
   it('TK7: a throw rendering a stale result, its outcome not confirmed recorded: refused, stale, not confirmed recorded', async () => {
     writeError.mockImplementationOnce(boom);
     const w = world(rig, { intent: ['intent-ok.json'], outcome: [{ answer: { ok: false, reason: 'failed', cause: 'lock' } }] });

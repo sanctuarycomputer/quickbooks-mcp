@@ -13,6 +13,9 @@
 // Changed in 529: an intent the receipt command refused `write:already-undone` (523: the record was reversed or its create undone) answers
 // that reason with its own words, for categorize and undo alike, unless the answer carries this attempt's key (then, as any keyed not-ok,
 // the appended intent's receipt-failed).
+// Changed in 391: when this attempt's own turnOff couldn't delete the file, an error says so: the id-mismatch text names this server's latch
+// (not writes switched off for everyone), and any error ends with the by-hand sentence (294 FA1, FB1). A diff's names are cut to what the
+// receipt command takes, so it never refuses a sent-diff for one (294 FA9).
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { currentCall, setCallToken, type Failure } from "../clients/call-context.js";
 import type { WriteRuntime } from "../helpers/register-tool.js";
@@ -21,6 +24,7 @@ import { intentOk, isMoved, outcomeRecorded, type LineChange } from "./answers.j
 import type { Registry } from "./capability.js";
 import { fetchById, sendUpdate, type UpdateAnswer, type UpdateEntity } from "./client.js";
 import { compare, digests, resolveChanges, type ResolvedChange, type Transaction } from "./compare.js";
+import { cutDiff } from "./diff-names.js";
 import type { SwitchFs, WriteKit } from "./kit.js";
 import type { CheckedRequest } from "./pre-send.js";
 import { runReceipt } from "./receipt-cmd.js";
@@ -152,11 +156,11 @@ async function forceToken(runtime: WriteRuntime, company: string, sentAt: number
   return true;
 }
 
-/** What the post-send flow knows when it answers write:unknown: the outcome asked (if any), what it answered, the note, the tid, the switch. */
-type AfterState = { result?: Outcome["result"]; recorded: Recorded; note: "id-mismatch" | null; tid?: string; writesOff: boolean };
-/** The same, with whether the outcome was asked, and what the switch file showed after this attempt's own `turnOff` when it ran
- * (`"gone"`: nothing there to delete); made before the intent, so `runChange` reads them whatever the flow answered. */
-type SendState = AfterState & { asked: boolean; turned?: SwitchTail | "gone" };
+/** What the post-send flow knows when it answers write:unknown: the outcome asked (if any), what it answered, the note, the tid, the switch
+ * (`turned`: what its file showed after this attempt's own `turnOff` when it ran, `"gone"` when nothing was there to delete). */
+type AfterState = { result?: Outcome["result"]; recorded: Recorded; note: "id-mismatch" | null; tid?: string; writesOff: boolean; turned?: SwitchTail | "gone" };
+/** The same, with whether the outcome was asked; made before the intent, so `runChange` reads them whatever the flow answered. */
+type SendState = AfterState & { asked: boolean };
 
 /** What QuickBooks did, for an outcome already asked other than unknown (TK7): never a later settle, which no check will make. */
 type Decided = Exclude<Outcome["result"], "unknown">;
@@ -180,7 +184,7 @@ function decidedText(result: Decided, s: AfterState): string {
  */
 function unknownResult(key: string, s: AfterState): CallToolResult {
   const decided = s.result !== undefined && s.result !== "unknown" ? s.result : undefined;
-  const kase = s.note === "id-mismatch" ? "id-mismatch" : s.recorded === "none" ? "recorded-none" : "send";
+  const kase = s.note === "id-mismatch" ? (s.turned === "stuck" ? "id-mismatch-stuck" : "id-mismatch") : s.recorded === "none" ? "recorded-none" : "send";
   try {
     const head = { receipt: key, intuit_tid: s.tid, note: s.note ?? undefined, recorded: s.recorded === "notion" ? undefined : s.recorded };
     return writeError("write:unknown", head, decided !== undefined ? decidedText(decided, s) : freeText("write:unknown", kase, {}));
@@ -193,11 +197,12 @@ function unknownResult(key: string, s: AfterState): CallToolResult {
   }
 }
 const lastAnswer = (text: string): CallToolResult => ({ content: [{ type: "text", text }], isError: true });
-/** §6's three post-send unknown sentences, as fixed strings for the last answer. */
-const LAST_UNKNOWN: Readonly<Record<"send" | "recorded-none" | "id-mismatch", string>> = Object.freeze({
+/** §6's three post-send unknown sentences and 391's, as fixed strings for the last answer. */
+const LAST_UNKNOWN: Readonly<Record<"send" | "recorded-none" | "id-mismatch" | "id-mismatch-stuck", string>> = Object.freeze({
   send: "QuickBooks didn't answer; the change will be settled by a later check.",
   "recorded-none": "No answer, and the outcome wasn't confirmed recorded.",
   "id-mismatch": "QuickBooks answered with another transaction's id; writes are switched off.",
+  "id-mismatch-stuck": "QuickBooks answered with another transaction's id; this server has stopped categorizing until it restarts.",
 });
 
 /**
@@ -218,9 +223,10 @@ export async function notDeleted(fs: SwitchFs, path: string): Promise<SwitchTail
  * follow-up's N02): this attempt's own `turnOff` when it ran, else the settle's. `said` is the flow's own knowledge that its text says
  * writes are off already (an error after this attempt's own deletion: the decided tail, or the id-mismatch sentence), never a search of
  * the text, which may carry QuickBooks' words. No text of the flow says the latch's sentence, so it is always added.
+ * With no settle, only an error after this attempt's own failed deletion ends with it (quickbooks-mcp-391): a success's `writes_off` says it.
  */
 function settledTail(ctx: ChangeContext, result: CallToolResult, s: SendState): CallToolResult {
-  if (ctx.settled === undefined) return result;
+  if (ctx.settled === undefined && !(result.isError === true && s.turned === "stuck")) return result;
   const tail = s.turned === undefined ? ctx.settled : s.turned === "gone" ? undefined : s.turned;
   const said = result.isError === true && s.writesOff;
   if (tail === undefined || said) return result;
@@ -305,7 +311,7 @@ async function afterSend(ctx: ChangeContext, key: string, got: { answer: UpdateA
     /** A stored copy: the compare against the fetched one gives sent or sent-diff; a sent-diff turns the switch off. */
     const stored = async (txn: Transaction): Promise<CallToolResult> => {
       const compared = compare(txn, checked.fetched, checked.changes);
-      const diff = compared.same ? null : compared.fields;
+      const diff = compared.same ? null : cutDiff(compared.fields);
       // An id-mismatch has turned it off already.
       if (diff !== null && s.note === null) await turnOff();
       const after = txn.SyncToken as string;

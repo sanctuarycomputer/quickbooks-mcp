@@ -157,6 +157,14 @@ describe('settle, rows 7-10: the refetched copy', () => {
   it('row 8: moved by one with the after values: the compare through the intent’s digests gives sent, sync_token_after the refetched', async () => {
     expect((await run(UNKNOWN(), txn(MOVED_ONE()))).got).toEqual(settled('sent', { sync_token_after: '4' }));
   });
+  it('row 8: a difference in a field the receipt command would not name: cut, so the outcome is one it takes (quickbooks-mcp-391)', async () => {
+    const diff = ['TotalAmt', 'diff:cut', 'field'];
+    const { got } = await run(UNKNOWN(), txn({ ...MOVED_ONE(), TotalAmt: 121, 'Odd Name': 1 }));
+    expect(got).toEqual(settled('sent-diff', { sync_token_after: '4', diff }));
+    // Read back from the ledger, as the undo does: a valid outcome line.
+    const line = { v: '1.1', kind: 'outcome', key: KEY, m: 2, at: '2026-11-18T15:00:00.000Z', error: null, ...(got as Settled) };
+    expect(lookupOk({ ok: true, intent: UNKNOWN().intent, outcome: line, superseded_by: null, superseded_ahead: null }, KEY, 'garden3d')?.outcome).toEqual(line);
+  });
   it('row 8: with an unexpected difference (answers/stored-amount.json’s body): sent-diff naming it', async () => {
     // The file's only difference from the intent's copy is line 1's Amount (101), so the compare names Line:1 (spec A1.11 says Line:2 and
     // TotalAmt, which is outcome-sent-diff.json's diff, not this body's).

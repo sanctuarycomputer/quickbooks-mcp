@@ -764,14 +764,14 @@ describe('V3', () => {
     });
     expect((w.fake.requests()[1] as Json).error).toEqual({ code: '6000', intuit_tid: null });
   });
-  it('a compare name outside the diff pattern: sent-diff naming it, recorded none (the command refuses the outcome), the switch off', async () => {
+  // quickbooks-mcp-391 (294 FA9): sent as it was, the command refused the outcome, and the change's undo then answered write:receipt-failed.
+  it('a compare name outside the diff pattern: sent-diff, the name cut in the outcome and the result alike, so it is recorded; the switch off', async () => {
     const w = world(rig, { intent: ['intent-ok.json'], outcome: [{ answer: { ok: true, notion: true } }] });
-    w.post = () => stored((txn) => (txn['Bad Field!'] = 1));
+    w.post = () => stored((txn) => Object.assign(txn, { 'Bad Field!': 1, TotalAmt: 121 }));
     const { client } = await w.start();
-    const diff = ['Bad Field!'];
-    w.fake.malformed({ ...vector('outcome-sent-diff.json').request, diff });
-    expect(await client.callTool(args())).toEqual(successWith('qbo_categorize_purchase/sent-diff.json', { diff, recorded: 'none' }));
-    expect(w.fake.log()[1].refused).toBe(true);
+    const diff = ['TotalAmt', 'diff:cut', 'field'];
+    expect(await client.callTool(args())).toEqual(successWith('qbo_categorize_purchase/sent-diff.json', { diff }));
+    expect(w.fake.log()[1]).toMatchObject({ request: { ...vector('outcome-sent-diff.json').request, diff }, refused: false });
     expect(readdirSync(w.dir)).not.toContain('write-enabled');
   });
 });
